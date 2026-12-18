@@ -1,4 +1,9 @@
 /* SPDX-License-Identifier: MIT */
+
+/* sema.c - Semantic analysis: type checking and lvalue rules.
+ *
+ * The single authority on expression types, conversions, and diagnostics
+ * for the parsed AST. */
 #include "sema.h"
 #include "sema_scope.h"
 #include "sema_functab.h"
@@ -13,8 +18,10 @@
 #include <stdio.h>
 #include <string.h>
 
-/* UNDEFER: -Wnarrowing for unsigned-to-signed assignment with out-of-range constants. */
-/* UNDEFER: reject comparisons between pointers and unsigned integers (stricter C89). */
+/* Not implemented: -Wnarrowing for unsigned-to-signed assignment with
+ * out-of-range constants. */
+/* Not implemented: rejecting comparisons between pointers and unsigned
+ * integers (stricter C89). */
 
 /* return-statement context for the function being resolved */
 static Type *cur_ret_ty;

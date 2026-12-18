@@ -1,4 +1,9 @@
 /* SPDX-License-Identifier: MIT */
+
+/* regalloc.c - Register allocation.
+ *
+ * A range-aware weighted linear scan assigns physical registers or spill
+ * slots from the live ranges liveness.c computes. */
 #include "regalloc.h"
 #include "lir.h"
 #include "lir_cfg.h"

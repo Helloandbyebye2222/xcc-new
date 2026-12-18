@@ -1,4 +1,9 @@
 /* SPDX-License-Identifier: MIT */
+
+/* lower.c - AST to LIR lowering.
+ *
+ * Turns each typed function into a control-flow graph of virtual-register
+ * instructions, including ABI parameter handling and builtins. */
 #include "lower.h"
 #include "target.h"
 #include "abi_sysv_amd64.h"

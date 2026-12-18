@@ -1,4 +1,9 @@
 /* SPDX-License-Identifier: MIT */
+
+/* lir_mem2reg.c - Promotion of stack slots to SSA values.
+ *
+ * Rewrites eligible locals into vregs with phi nodes. Address-taken,
+ * volatile, and narrow integer objects stay in memory. */
 #include "lir_mem2reg.h"
 
 #include "arena.h"
@@ -36,7 +41,8 @@ static int direct_frame_operand(Operand operand, long *offset)
     return 1;
 }
 
-#if 0 /* mem2reg rewrite for in-place fp updates; paired with lower emit path. */
+#if 0 /* Disabled with the in-place stack update in lower.c (see the note there):
+       mem2reg handling for such updates. */
 static int is_fp_imm_mem_update(const Instr *ins)
 {
     return ins->dst == LIR_NO_VREG &&
