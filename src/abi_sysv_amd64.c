@@ -118,35 +118,45 @@ int abi_record_fits(const AbiRecordPlan *plan, int gpr_used, int sse_used)
     return plan->ngpr <= 6 - gpr_used && plan->nsse <= 8 - sse_used;
 }
 
+/* The size-based plans are thin views of the classifier.  Records that
+ * contain float members never reach them yet (sema rejects those), so the
+ * result matches the old size-only rule; non-records keep the old rule. */
 void abi_arg_plan(Type *ty, AbiArgPlan *out)
 {
-    int sz = type_size(ty);
+    AbiRecordPlan rp;
 
-    out->size = sz;
-    if (sz <= 8) {
-        out->kind = ABI_ARG_GPR;
-        out->ngpr = 1;
-    } else if (sz <= 16) {
-        out->kind = ABI_ARG_GPR_PAIR;
-        out->ngpr = 2;
-    } else {
-        out->kind = ABI_ARG_STACK;
-        out->ngpr = 0;
+    if (!type_is_record(ty)) {      /* scalars keep the size-only rule */
+        int sz = type_size(ty);
+
+        out->size = sz;
+        out->kind = sz <= 8 ? ABI_ARG_GPR : sz <= 16 ? ABI_ARG_GPR_PAIR
+                                                      : ABI_ARG_STACK;
+        out->ngpr = sz <= 8 ? 1 : sz <= 16 ? 2 : 0;
+        return;
     }
+    abi_classify_record(ty, &rp);
+    out->size = rp.size;
+    out->kind = rp.memory ? ABI_ARG_STACK
+              : rp.neb == 2 ? ABI_ARG_GPR_PAIR : ABI_ARG_GPR;
+    out->ngpr = rp.memory ? 0 : rp.neb;
 }
 
 void abi_ret_plan(Type *ty, AbiRetPlan *out)
 {
-    int sz = type_size(ty);
+    AbiRecordPlan rp;
 
-    out->size = sz;
-    if (sz <= 8) {
-        out->kind = ABI_RET_GPR;
-    } else if (sz <= 16) {
-        out->kind = ABI_RET_GPR_PAIR;
-    } else {
-        out->kind = ABI_RET_SRET;
+    if (!type_is_record(ty)) {      /* scalars keep the size-only rule */
+        int sz = type_size(ty);
+
+        out->size = sz;
+        out->kind = sz <= 8 ? ABI_RET_GPR : sz <= 16 ? ABI_RET_GPR_PAIR
+                                                     : ABI_RET_SRET;
+        return;
     }
+    abi_classify_record(ty, &rp);
+    out->size = rp.size;
+    out->kind = rp.memory ? ABI_RET_SRET
+              : rp.neb == 2 ? ABI_RET_GPR_PAIR : ABI_RET_GPR;
 }
 
 int abi_stack_arg_bytes(int size)

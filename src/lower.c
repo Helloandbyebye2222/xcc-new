@@ -162,7 +162,8 @@ static void lower_params(LowerCtx *c)
         FrameLocal *local = param_frame_local(c, p->offset);
         int raw;
 
-        if (p->abi_gpr_start < 0 || p->abi_ngpr != 1 || !local ||
+        if (p->abi_nparts != 1 ||
+            p->abi_part_class[0] != ABI_CLASS_INTEGER || !local ||
             !local->promotable_scalar || local->address_taken ||
             !type_scalar_info(type_decay(p->ty), &si))
             continue;
@@ -171,10 +172,10 @@ static void lower_params(LowerCtx *c)
         emit(c, (Instr){
             .op = LIR_MOV,
             .dst = raw,
-            .a = lir_phys(X86_SYSV.arg_regs[p->abi_gpr_start]),
+            .a = lir_phys(X86_SYSV.arg_regs[p->abi_part_reg[0]]),
         });
         lir_precolor_vreg(c->lf, raw,
-                          X86_SYSV.arg_regs[p->abi_gpr_start]);
+                          X86_SYSV.arg_regs[p->abi_part_reg[0]]);
         raws[i] = raw;
     }
 

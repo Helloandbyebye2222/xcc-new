@@ -4,6 +4,7 @@
 
 #include "token.h"
 #include "type.h"
+#include "abi_sysv_amd64.h"
 
 #include <stdint.h>
 
@@ -229,10 +230,11 @@ struct Param {
     Declarator *decl;  /* parsed declarator (sema → ty)             */
     StorageClass storage; /* only STORAGE_REGISTER is valid          */
     int offset;        /* stack offset from frame pointer (sema)     */
-    int abi_gpr_start; /* first SysV arg-reg slot (0=rdi..5=r9); -1 stack */
-    int abi_sse_start; /* scalar float/double XMM slot; -1 otherwise */
-    int abi_ngpr;      /* consecutive GPR slots (0 = stack-only arg)   */
-    int abi_stack_bytes; /* bytes on caller stack when abi_ngpr == 0    */
+    int abi_nparts;    /* register parts (eightbytes): 0 = stack-only arg */
+    AbiClass abi_part_class[2]; /* INTEGER or SSE for each part          */
+    int abi_part_reg[2]; /* index within the class's pool: GPR 0=rdi..5=r9,
+                            SSE 0=xmm0..7=xmm7                           */
+    int abi_stack_bytes; /* bytes on caller stack when abi_nparts == 0  */
     Param *next;
 };
 

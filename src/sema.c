@@ -2342,44 +2342,41 @@ static void sema_function(Function *fn)
         Type *pty = type_decay(p->ty);
 
         p->abi_stack_bytes = 0;
-        p->abi_sse_start = -1;
+        p->abi_nparts = 0;
         if (abi_type_is_record_pass(pty)) {
-            AbiArgPlan ap;
+            AbiRecordPlan rp;
 
-            abi_arg_plan(pty, &ap);
-            if (!abi_arg_fits_gprs(&ap, gpr_slot, 6)) {
+            abi_classify_record(pty, &rp);
+            if (!abi_record_fits(&rp, gpr_slot, sse_slot)) {
                 p->offset = 16 + stack_off;
-                p->abi_gpr_start = -1;
-                p->abi_ngpr = 0;
-                p->abi_stack_bytes = abi_stack_arg_bytes(ap.size);
+                p->abi_stack_bytes = abi_stack_arg_bytes(rp.size);
                 stack_off += p->abi_stack_bytes;
             } else {
                 p->offset = scope_alloc_local(pty);
-                p->abi_gpr_start = gpr_slot;
-                p->abi_ngpr = ap.ngpr;
-                gpr_slot += ap.ngpr;
+                p->abi_nparts = rp.neb;
+                for (int k = 0; k < rp.neb; k++) {
+                    p->abi_part_class[k] = rp.cls[k];
+                    p->abi_part_reg[k] = rp.cls[k] == ABI_CLASS_SSE
+                                         ? sse_slot++ : gpr_slot++;
+                }
             }
         } else if (type_same(type_unqualified(pty), type_long_double())) {
             stack_off = (stack_off + 15) & -16;
             p->offset = 16 + stack_off;
-            p->abi_gpr_start = -1;
-            p->abi_ngpr = 0;
             p->abi_stack_bytes = 16;
             stack_off += 16;
         } else if (type_is_floating(pty) && sse_slot < 8) {
             p->offset = scope_alloc_local(pty);
-            p->abi_gpr_start = -1;
-            p->abi_sse_start = sse_slot++;
-            p->abi_ngpr = 0;
+            p->abi_nparts = 1;
+            p->abi_part_class[0] = ABI_CLASS_SSE;
+            p->abi_part_reg[0] = sse_slot++;
         } else if (!type_is_floating(pty) && gpr_slot < 6) {
             p->offset = scope_alloc_local(pty);
-            p->abi_gpr_start = gpr_slot;
-            p->abi_ngpr = 1;
-            gpr_slot++;
+            p->abi_nparts = 1;
+            p->abi_part_class[0] = ABI_CLASS_INTEGER;
+            p->abi_part_reg[0] = gpr_slot++;
         } else {
             p->offset = 16 + stack_off;
-            p->abi_gpr_start = -1;
-            p->abi_ngpr = 0;
             p->abi_stack_bytes = 8;
             stack_off += 8;
         }
