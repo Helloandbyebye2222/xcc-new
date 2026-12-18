@@ -834,22 +834,6 @@ static void sema_brace_init(Node *decl)
     check_flat_init_type(decl->ty, &flat->body, decl->loc, decl);
 }
 
-static int type_record_contains_floating(Type *ty)
-{
-    ty = type_unqualified(ty);
-    if (type_is_floating(ty))
-        return 1;
-    if (type_is_array(ty))
-        return type_record_contains_floating(type_array_elem(ty));
-    if (!type_is_record(ty) || !type_struct_is_complete(ty))
-        return 0;
-    for (int i = 0; i < ty->nmembers; i++) {
-        if (type_record_contains_floating(ty->members[i].ty))
-            return 1;
-    }
-    return 0;
-}
-
 /* long double members are class X87 (psABI 3.2.3): MEMORY for arguments and
  * %st0/sret for returns.  Not implemented: records containing them. */
 static int type_record_contains_long_double(Type *ty)
@@ -1232,10 +1216,18 @@ static void resolve_expr_inner(Node *n, ExprCtx ctx)
                     diag_error_at(n->loc,
                                   "type '%s' is promoted when passed through '...'",
                                   type_name(ty));
-                else if (type_is_record(ty) && type_record_contains_floating(ty))
-                    /* Not implemented: float/double members through va_arg. */
-                    diag_error_at(n->loc,
-                                  "passing a struct or union containing floating members through '...' is not supported");
+                else if (type_is_record(ty) && cur_fn) {
+                    AbiRecordPlan rp;
+
+                    /* An SSE eightbyte lives 16 bytes apart from the next
+                     * part in the register save area, so the record is
+                     * reassembled in a per-node frame object (psABI 3.5.7).
+                     * A per-node slot keeps f(va_arg(ap,S), va_arg(ap,S))
+                     * from sharing storage. */
+                    abi_classify_record(ty, &rp);
+                    if (!rp.memory && rp.nsse > 0)
+                        n->offset = scope_alloc_local(ty);
+                }
                 n->ty = ty;
             }
             return;
@@ -1322,12 +1314,6 @@ static void resolve_expr_inner(Node *n, ExprCtx ctx)
                         Type *promoted = type_same(type_unqualified(a->ty),
                                                    type_float())
                             ? type_double() : type_int_promote(a->ty);
-                        if (type_is_record(a->ty) &&
-                            type_record_contains_floating(a->ty))
-                            /* Not implemented: float/double members in the
-                             * variable part of a call. */
-                            diag_error_at(a->loc,
-                                          "passing a struct or union containing floating members through '...' is not supported");
                         convert_expr(ap, promoted);
                     } else if (!expr_assignable_to(fty->params[i], a))
                         diag_error_at(a->loc,

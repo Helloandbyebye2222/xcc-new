@@ -1576,12 +1576,134 @@ static int lower_va_load_value(LowerCtx *c, Type *ty, int addr)
     return widen_loaded_value(c, value, ty);
 }
 
+/* va_arg of a register-class record with at least one SSE eightbyte (psABI
+ * 3.5.7).  Both pools are checked up front: if either lacks room the whole
+ * record comes from the overflow area and neither offset moves.  The parts
+ * sit 8 bytes apart in the GP area and 16 apart in the XMM area, so they are
+ * copied into the node's frame object (n->offset) and its address returned. */
+static int lower_va_arg_sse_record(LowerCtx *c, Node *n, int ap,
+                                   const AbiRecordPlan *rp)
+{
+    int to_stack = lir_new_label(c->lf);
+    int merge = lir_new_label(c->lf);
+    int gp = 0, fp = 0, save, gp_base = 0, fp_base = 0;
+    int gi = 0, si = 0;
+    int stack_addr, reg_addr, addr = fresh(c);
+    LirBlockId stack_exit, reg_exit;
+
+    if (!n->offset)
+        diag_fatal("internal error: va_arg record needs scratch slot");
+    if (rp->ngpr) {
+        gp = fresh(c);
+        emit(c, (Instr){
+            .op = LIR_LOAD, .dst = gp, .a = lir_mem(ap, 0),
+            .w = LIR_W4, .sgn = LIR_SGN_Z, .aux = 4,
+        });
+        emit(c, (Instr){
+            .op = LIR_BR, .a = lir_vreg(gp), .b = lir_imm(48 - rp->ngpr * 8),
+            .w = LIR_W4, .sgn = LIR_SGN_U, .cc = CC_GT, .label = to_stack,
+        });
+    }
+    if (rp->nsse) {
+        fp = fresh(c);
+        emit(c, (Instr){
+            .op = LIR_LOAD, .dst = fp, .a = lir_mem(ap, 4),
+            .w = LIR_W4, .sgn = LIR_SGN_Z, .aux = 4,
+        });
+        emit(c, (Instr){
+            .op = LIR_BR, .a = lir_vreg(fp),
+            .b = lir_imm(176 - rp->nsse * 16),
+            .w = LIR_W4, .sgn = LIR_SGN_U, .cc = CC_GT, .label = to_stack,
+        });
+    }
+
+    save = fresh(c);
+    emit(c, (Instr){
+        .op = LIR_LOAD, .dst = save, .a = lir_mem(ap, 16),
+        .w = LIR_W8, .sgn = LIR_SGN_Z, .aux = 8,
+    });
+    if (rp->ngpr) {
+        gp_base = fresh(c);
+        emit(c, (Instr){
+            .op = LIR_ADD, .dst = gp_base, .a = lir_vreg(save),
+            .b = lir_vreg(gp), .w = LIR_W8,
+        });
+    }
+    fp_base = fresh(c);
+    emit(c, (Instr){
+        .op = LIR_ADD, .dst = fp_base, .a = lir_vreg(save),
+        .b = lir_vreg(fp), .w = LIR_W8,
+    });
+
+    for (int k = 0; k < rp->neb; k++) {
+        int bytes = rp->bytes[k];
+
+        if (rp->cls[k] == ABI_CLASS_SSE) {
+            int v = lower_load_sse_part(c, fp_base, si++ * 16, bytes);
+            LirFloatWidth fpw = bytes == 8 ? LIR_FP_F64 : LIR_FP_F32;
+
+            emit(c, (Instr){
+                .op = LIR_STORE, .a = lir_mem(LIR_FP, n->offset + k * 8),
+                .b = lir_vreg(v), .w = bytes == 8 ? LIR_W8 : LIR_W4,
+                .fpw = fpw, .aux = bytes,
+            });
+        } else {
+            int v = fresh(c);
+
+            lower_load_bytes_off(c, v, gp_base, gi++ * 8, bytes);
+            emit(c, (Instr){
+                .op = LIR_STORE, .a = lir_mem(LIR_FP, n->offset + k * 8),
+                .b = lir_vreg(v), .w = bytes > 4 ? LIR_W8 : LIR_W4,
+                .aux = bytes,
+            });
+        }
+    }
+    if (rp->ngpr) {
+        int next = fresh(c);
+
+        emit(c, (Instr){
+            .op = LIR_ADD, .dst = next, .a = lir_vreg(gp),
+            .b = lir_imm(rp->ngpr * 8), .w = LIR_W8,
+        });
+        lower_store_mem_value(c, ap, 0, next, 4);
+    }
+    {
+        int next = fresh(c);
+
+        emit(c, (Instr){
+            .op = LIR_ADD, .dst = next, .a = lir_vreg(fp),
+            .b = lir_imm(rp->nsse * 16), .w = LIR_W8,
+        });
+        lower_store_mem_value(c, ap, 4, next, 4);
+    }
+    reg_addr = fresh(c);
+    emit(c, (Instr){
+        .op = LIR_LEA, .dst = reg_addr, .a = lir_mem(LIR_FP, n->offset),
+    });
+    reg_exit = c->current;
+    emit(c, (Instr){ .op = LIR_JMP, .label = merge });
+
+    emit(c, (Instr){ .op = LIR_LABEL, .label = to_stack });
+    stack_addr = lower_va_stack_addr(c, ap, 8, abi_stack_arg_bytes(rp->size));
+    stack_exit = c->current;
+    emit(c, (Instr){ .op = LIR_JMP, .label = merge });
+
+    emit(c, (Instr){ .op = LIR_LABEL, .label = merge });
+    {
+        LirPhi *phi = lir_block_add_phi(current_block(c), addr);
+
+        lir_phi_add_input(phi, reg_exit, reg_addr);
+        lir_phi_add_input(phi, stack_exit, stack_addr);
+    }
+    return addr;
+}
+
 static int lower_builtin_va_arg(LowerCtx *c, Node *n)
 {
     Type *ty = n->cast_ty;
     int is_record = abi_type_is_record_pass(ty);
     int is_sse = type_same(type_unqualified(ty), type_double());
-    AbiArgPlan record_plan;
+    AbiRecordPlan record_plan;
     int slots = 1;
     int field = is_sse ? 4 : 0;
     int limit = is_sse ? 160 : 40;
@@ -1599,10 +1721,12 @@ static int lower_builtin_va_arg(LowerCtx *c, Node *n)
     if (type_same(type_unqualified(ty), type_long_double()))
         return lower_va_load_value(c, ty, lower_va_stack_addr(c, ap, 16, 16));
     if (is_record) {
-        abi_arg_plan(ty, &record_plan);
-        if (record_plan.kind == ABI_ARG_STACK)
+        abi_classify_record(ty, &record_plan);
+        if (record_plan.memory)
             return lower_va_stack_addr(c, ap, 8,
                                        abi_stack_arg_bytes(record_plan.size));
+        if (record_plan.nsse > 0)
+            return lower_va_arg_sse_record(c, n, ap, &record_plan);
         slots = record_plan.ngpr;
         limit = 48 - slots * 8;
         step = slots * 8;
