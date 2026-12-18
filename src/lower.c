@@ -2646,6 +2646,20 @@ static void lower_stmt(LowerCtx *c, Node *n)
             lower_struct_from_scalar(c, addr, n->ty, n->init->operand);
             return;
         }
+        if (n->init && is_builtin_va_arg(n->init) && type_is_record(n->ty)) {
+            /* T x = va_arg(ap, T): the builtin yields the record's address. */
+            int src = lower_object_addr(c, n->init);
+            int dst = fresh(c);
+
+            emit(c, (Instr){
+                .op = LIR_LEA,
+                .dst = dst,
+                .a = lir_mem(LIR_FP, n->offset),
+            });
+            emit_memcpy(c, dst, src, type_size(n->ty),
+                        type_is_volatile(n->ty));
+            return;
+        }
         if (n->init) {
             int v = lower_expr(c, n->init);
             emit_store_slot(c, v, n->ty, n->offset);
