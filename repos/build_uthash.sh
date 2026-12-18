@@ -17,7 +17,7 @@ mkdir -p "$BUILD"
 build_one()
 {
     name=$1
-    "$ROOT/xcc" -DNO_DECLTYPE=1 -I"$ROOT/include" -I"$UTHASH/src" \
+    "$ROOT/xcc" -S -DNO_DECLTYPE=1 -I"$ROOT/include" -I"$UTHASH/src" \
         "$UTHASH/tests/$name.c" -o "$BUILD/$name.s"
     "${CC:-cc}" "$BUILD/$name.s" -o "$BUILD/$name"
     "$BUILD/$name" >"$BUILD/$name.out"

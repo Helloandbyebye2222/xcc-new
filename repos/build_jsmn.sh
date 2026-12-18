@@ -35,7 +35,7 @@ build_one()
 {
     name=$1
     shift
-    "$ROOT/xcc" -I"$ROOT/include" -I"$JSMN" "$@" \
+    "$ROOT/xcc" -S -I"$ROOT/include" -I"$JSMN" "$@" \
         "$BUILD/jsmn_smoke.c" -o "$BUILD/$name.s"
     "${CC:-cc}" "$BUILD/$name.s" -o "$BUILD/$name"
     "$BUILD/$name"
