@@ -98,10 +98,13 @@ acceptance test suite.
 
 `typedef`, `extern`, and `static` are supported at file and block scope.
 
-**Struct/union ABI:** passing and returning the compiler's naturally aligned,
-integer/pointer-only records follows the SysV AMD64 INTEGER/MEMORY subset:
-records up to 16 bytes use GPRs when the complete argument fits, while larger
-records use sret/stack memory.
+**Struct/union ABI:** passing and returning structs and unions by value
+follows the SysV AMD64 classification per eightbyte: INTEGER eightbytes use
+GPRs, `float`/`double` eightbytes use XMM registers, and a record that does not
+fit in the remaining registers goes on the stack whole. Records over 16 bytes
+use stack arguments and sret returns. Tested in both directions against GCC
+(`tests/abi/float_struct_*`). Not implemented: records containing `long double`,
+and records containing `float`/`double` members through `...` or `va_arg`.
 
 ### setjmp / longjmp
 
@@ -257,7 +260,7 @@ internal test instrumentation and portable test suite.
 - add more builtins and GNU extensions
 - add more headers
 - arm64 support
-- broaden the SysV AMD64 ABI beyond the current integer/pointer record subset
+- finish the SysV AMD64 record ABI: float records through `...`/`va_arg` and `long double` members
 - compile increasingly substantial C89 programs and libraries
 
 ## Documentation

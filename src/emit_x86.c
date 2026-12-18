@@ -1138,11 +1138,16 @@ static void emit_record_param_spill(EmitCtx *c, const TargetDesc *td, Param *p)
     int off = (int)fp_disp(c, p->offset);
 
     abi_classify_record(ty, &rp);
-    /* Not implemented: SSE parts (float/double members) are still rejected
-     * by sema, so every part here is INTEGER. */
-    for (int k = 0; k < p->abi_nparts; k++)
-        emit_reg_to_stack(c, td->arg_regs[p->abi_part_reg[k]], off + k * 8,
-                          rp.bytes[k]);
+    for (int k = 0; k < p->abi_nparts; k++) {
+        if (p->abi_part_class[k] == ABI_CLASS_SSE)
+            /* movss for a 4-byte tail so adjacent frame bytes survive. */
+            fprintf(c->out, "  %s %s, %d(%%rbp)\n",
+                    rp.bytes[k] == 4 ? "movss" : "movsd",
+                    xmm_name(PHYS_XMM0 + p->abi_part_reg[k]), off + k * 8);
+        else
+            emit_reg_to_stack(c, td->arg_regs[p->abi_part_reg[k]],
+                              off + k * 8, rp.bytes[k]);
+    }
 }
 
 static void emit_arg_reg_store(EmitCtx *c, int phys, Type *ty, int offset)
@@ -2252,9 +2257,11 @@ void emit_x86_function(LirFn *lf, Function *fn, AllocResult *alloc,
                 fp_disp(&ctx, fn->abi_sret_offset));
 
     for (Param *p = fn->params; p; p = p->next) {
+        int is_record = abi_type_is_record_pass(type_decay(p->ty));
+
         if (p->abi_nparts == 0)
             continue;
-        if (p->abi_part_class[0] == ABI_CLASS_SSE) {
+        if (!is_record && p->abi_part_class[0] == ABI_CLASS_SSE) {
             fprintf(out, "  %s %s, %ld(%%rbp)\n",
                     type_same(type_unqualified(type_decay(p->ty)), type_float())
                         ? "movss" : "movsd",
@@ -2264,7 +2271,7 @@ void emit_x86_function(LirFn *lf, Function *fn, AllocResult *alloc,
         }
         if (lir_home_vreg(lf, p->offset) != LIR_NO_VREG)
             continue;
-        if (abi_type_is_record_pass(type_decay(p->ty)))
+        if (is_record)
             emit_record_param_spill(&ctx, td, p);
         else
             emit_arg_reg_store(&ctx, td->arg_regs[p->abi_part_reg[0]],

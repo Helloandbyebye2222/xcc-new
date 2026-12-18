@@ -850,6 +850,24 @@ static int type_record_contains_floating(Type *ty)
     return 0;
 }
 
+/* long double members are class X87 (psABI 3.2.3): MEMORY for arguments and
+ * %st0/sret for returns.  Not implemented: records containing them. */
+static int type_record_contains_long_double(Type *ty)
+{
+    ty = type_unqualified(ty);
+    if (type_is_floating(ty))
+        return type_size(ty) > 8;
+    if (type_is_array(ty))
+        return type_record_contains_long_double(type_array_elem(ty));
+    if (!type_is_record(ty) || !type_struct_is_complete(ty))
+        return 0;
+    for (int i = 0; i < ty->nmembers; i++) {
+        if (type_record_contains_long_double(ty->members[i].ty))
+            return 1;
+    }
+    return 0;
+}
+
 static void sema_finish_function_types(Function *fn)
 {
     fn->ret_ty = typedef_resolve_type(fn->ret_ty, fn->loc);
@@ -859,9 +877,9 @@ static void sema_finish_function_types(Function *fn)
                       "return type '%s' is incomplete",
                       type_name(fn->ret_ty));
     else if (type_is_record(fn->ret_ty) &&
-             type_record_contains_floating(fn->ret_ty))
+             type_record_contains_long_double(fn->ret_ty))
         diag_error_at(fn->loc,
-                      "returning a struct or union containing floating members is not supported");
+                      "returning a struct or union containing long double members is not supported");
 
     for (Param *p = fn->params; p; p = p->next) {
         Type *declared_ty;
@@ -891,9 +909,9 @@ static void sema_finish_function_types(Function *fn)
                           "parameter type '%s' is incomplete",
                           type_name(declared_ty));
         } else if (type_is_record(declared_ty) &&
-                   type_record_contains_floating(declared_ty)) {
+                   type_record_contains_long_double(declared_ty)) {
             diag_error_at(fn->loc,
-                          "passing a struct or union containing floating members by value is not supported");
+                          "passing a struct or union containing long double members by value is not supported");
         }
 
         for (Param *prev = fn->params; prev != p; prev = prev->next) {
@@ -1215,8 +1233,9 @@ static void resolve_expr_inner(Node *n, ExprCtx ctx)
                                   "type '%s' is promoted when passed through '...'",
                                   type_name(ty));
                 else if (type_is_record(ty) && type_record_contains_floating(ty))
+                    /* Not implemented: float/double members through va_arg. */
                     diag_error_at(n->loc,
-                                  "passing a struct or union containing floating members by value is not supported");
+                                  "passing a struct or union containing floating members through '...' is not supported");
                 n->ty = ty;
             }
             return;
@@ -1305,8 +1324,10 @@ static void resolve_expr_inner(Node *n, ExprCtx ctx)
                             ? type_double() : type_int_promote(a->ty);
                         if (type_is_record(a->ty) &&
                             type_record_contains_floating(a->ty))
+                            /* Not implemented: float/double members in the
+                             * variable part of a call. */
                             diag_error_at(a->loc,
-                                          "passing a struct or union containing floating members by value is not supported");
+                                          "passing a struct or union containing floating members through '...' is not supported");
                         convert_expr(ap, promoted);
                     } else if (!expr_assignable_to(fty->params[i], a))
                         diag_error_at(a->loc,

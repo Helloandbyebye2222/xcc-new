@@ -1357,42 +1357,70 @@ static void lower_load_bytes_off(LowerCtx *c, int dst, int addr, int off, int by
     });
 }
 
-static void lower_store_call_result_to_off(LowerCtx *c, int off, const AbiRetPlan *rp)
+/* Eightbytes that carry only float/double data travel in XMM registers.  An
+ * 8-byte part is moved as F64 (two floats or one double: the bits are the
+ * same), a 4-byte tail as F32. */
+static int lower_load_sse_part(LowerCtx *c, int addr, int off, int bytes)
 {
-    int v = fresh(c);
-    int bytes = rp->size < 8 ? rp->size : 8;
+    int v = lir_new_vreg_type(c->lf, bytes == 8 ? LIR_TYPE_F64 : LIR_TYPE_F32);
 
     emit(c, (Instr){
-        .op = LIR_MOV,
+        .op = LIR_LOAD,
         .dst = v,
-        .a = lir_phys(PHYS_RAX),
-    });
-    emit(c, (Instr){
-        .op = LIR_STORE,
-        .a = lir_mem(LIR_FP, off),
-        .b = lir_vreg(v),
-        .w = bytes > 4 ? LIR_W8 : LIR_W4,
+        .a = lir_mem(addr, off),
+        .w = bytes == 8 ? LIR_W8 : LIR_W4,
+        .fpw = bytes == 8 ? LIR_FP_F64 : LIR_FP_F32,
         .aux = bytes,
     });
-    if (rp->kind != ABI_RET_GPR_PAIR)
-        return;
+    return v;
+}
 
-    {
-        int tail = rp->size - 8;
-        int v2 = fresh(c);
+/* Read a register-returned record back from the physical return registers.
+ * INTEGER eightbytes use rax then rdx, SSE eightbytes xmm0 then xmm1; each
+ * class advances independently.  Each part is stored before the next
+ * register is read so no other value is live in between. */
+static void lower_store_call_result_to_off(LowerCtx *c, int off, const AbiRecordPlan *rp)
+{
+    int gpr = 0, sse = 0;
 
-        emit(c, (Instr){
-            .op = LIR_MOV,
-            .dst = v2,
-            .a = lir_phys(PHYS_RDX),
-        });
-        emit(c, (Instr){
-            .op = LIR_STORE,
-            .a = lir_mem(LIR_FP, off + 8),
-            .b = lir_vreg(v2),
-            .w = LIR_W8,
-            .aux = tail < 8 ? tail : 8,
-        });
+    for (int k = 0; k < rp->neb; k++) {
+        int bytes = rp->bytes[k];
+
+        if (rp->cls[k] == ABI_CLASS_SSE) {
+            int v = lir_new_vreg_type(c->lf, bytes == 8 ? LIR_TYPE_F64
+                                                         : LIR_TYPE_F32);
+            LirFloatWidth fpw = bytes == 8 ? LIR_FP_F64 : LIR_FP_F32;
+
+            emit(c, (Instr){
+                .op = LIR_MOV,
+                .dst = v,
+                .a = lir_phys(PHYS_XMM0 + sse++),
+                .fpw = fpw,
+            });
+            emit(c, (Instr){
+                .op = LIR_STORE,
+                .a = lir_mem(LIR_FP, off + k * 8),
+                .b = lir_vreg(v),
+                .w = bytes == 8 ? LIR_W8 : LIR_W4,
+                .fpw = fpw,
+                .aux = bytes,
+            });
+        } else {
+            int v = fresh(c);
+
+            emit(c, (Instr){
+                .op = LIR_MOV,
+                .dst = v,
+                .a = lir_phys(gpr++ == 0 ? PHYS_RAX : PHYS_RDX),
+            });
+            emit(c, (Instr){
+                .op = LIR_STORE,
+                .a = lir_mem(LIR_FP, off + k * 8),
+                .b = lir_vreg(v),
+                .w = k == 0 ? (bytes > 4 ? LIR_W8 : LIR_W4) : LIR_W8,
+                .aux = bytes,
+            });
+        }
     }
 }
 
@@ -1415,22 +1443,25 @@ static void append_operand(Operand **items, int *nitems, int *cap, Operand item)
 }
 
 static int lower_marshal_record_arg(LowerCtx *c, Node *arg, Operand *reg_slots,
-                                    int *nreg, Operand **stack_slots,
-                                    int *nstack, int *stack_cap)
+                                    int *nreg, Operand *sse_slots, int *nsse,
+                                    Operand **stack_slots, int *nstack,
+                                    int *stack_cap)
 {
-    AbiArgPlan ap;
-    Type *ty = arg->ty;
+    AbiRecordPlan rp;
     int addr = lower_object_addr(c, arg);
 
-    abi_arg_plan(ty, &ap);
-    if (!abi_arg_fits_gprs(&ap, *nreg, 6)) {
-        int nslots = abi_stack_arg_bytes(ap.size) / 8;
+    abi_classify_record(arg->ty, &rp);
+    /* All-or-nothing: if either register pool is short the whole record goes
+     * on the stack (psABI 3.2.3), and later arguments may still use the
+     * remaining registers. */
+    if (!abi_record_fits(&rp, *nreg, *nsse)) {
+        int nslots = abi_stack_arg_bytes(rp.size) / 8;
         int i;
 
         for (i = 0; i < nslots; i++) {
             int v = fresh(c);
             int chunk = (i == nslots - 1) ?
-                        (ap.size - i * 8) : 8;
+                        (rp.size - i * 8) : 8;
 
             lower_load_bytes_off(c, v, addr, i * 8, chunk < 8 ? chunk : 8);
             append_operand(stack_slots, nstack, stack_cap, lir_vreg(v));
@@ -1438,19 +1469,16 @@ static int lower_marshal_record_arg(LowerCtx *c, Node *arg, Operand *reg_slots,
         return 0;
     }
 
-    {
-        int v0 = fresh(c);
-        int chunk0 = ap.size < 8 ? ap.size : 8;
+    for (int k = 0; k < rp.neb; k++) {
+        if (rp.cls[k] == ABI_CLASS_SSE) {
+            sse_slots[(*nsse)++] =
+                lir_vreg(lower_load_sse_part(c, addr, k * 8, rp.bytes[k]));
+        } else {
+            int v = fresh(c);
 
-        lower_load_bytes_off(c, v0, addr, 0, chunk0);
-        reg_slots[(*nreg)++] = lir_vreg(v0);
-    }
-    if (ap.kind == ABI_ARG_GPR_PAIR) {
-        int v1 = fresh(c);
-        int chunk1 = ap.size - 8;
-
-        lower_load_bytes_off(c, v1, addr, 8, chunk1 < 8 ? chunk1 : 8);
-        reg_slots[(*nreg)++] = lir_vreg(v1);
+            lower_load_bytes_off(c, v, addr, k * 8, rp.bytes[k]);
+            reg_slots[(*nreg)++] = lir_vreg(v);
+        }
     }
     return 0;
 }
@@ -1688,7 +1716,7 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
 
     for (a = n->args; a; a = a->next) {
         if (abi_type_is_record_pass(a->ty)) {
-            lower_marshal_record_arg(c, a, reg_slots, &nreg,
+            lower_marshal_record_arg(c, a, reg_slots, &nreg, sse_slots, &nsse,
                                      &stack_slots, &nstack, &stack_cap);
             continue;
         }
@@ -1760,7 +1788,10 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
             return lower_addr_off(c, dest);
         }
         if (result_off != CALL_DEST_NONE) {
-            lower_store_call_result_to_off(c, result_off, &ret_plan);
+            AbiRecordPlan rec_plan;
+
+            abi_classify_record(ret_ty, &rec_plan);
+            lower_store_call_result_to_off(c, result_off, &rec_plan);
             return fresh(c);
         }
         return fresh(c);
@@ -1817,39 +1848,36 @@ static void lower_return_record(LowerCtx *c, Node *n, Type *ret_ty)
         return;
     }
 
-    addr = lower_object_addr(c, n);
-    if (rp.kind == ABI_RET_GPR_PAIR) {
-        int v0 = fresh(c);
-        int v1 = fresh(c);
-
-        lower_load_bytes_off(c, v0, addr, 0, 8);
-        lower_load_bytes_off(c, v1, addr, 8, rp.size - 8);
-        emit(c, (Instr){
-            .op = LIR_MOV,
-            .dst = LIR_NO_VREG,
-            .a = lir_vreg(v0),
-            .b = lir_phys(PHYS_RAX),
-        });
-        emit(c, (Instr){
-            .op = LIR_MOV,
-            .dst = LIR_NO_VREG,
-            .a = lir_vreg(v1),
-            .b = lir_phys(PHYS_RDX),
-        });
-        emit(c, (Instr){ .op = LIR_JMP, .label = c->ret_label });
-        return;
-    }
-
+    /* Load every part first, then move each into its return register:
+     * INTEGER eightbytes into rax/rdx, SSE eightbytes into xmm0/xmm1. */
     {
-        int v0 = fresh(c);
+        AbiRecordPlan rec;
+        int vals[2];
+        int gpr = 0, sse = 0;
 
-        lower_load_bytes_off(c, v0, addr, 0, rp.size < 8 ? rp.size : 8);
-        emit(c, (Instr){
-            .op = LIR_MOV,
-            .dst = LIR_NO_VREG,
-            .a = lir_vreg(v0),
-            .b = lir_phys(PHYS_RAX),
-        });
+        abi_classify_record(ret_ty, &rec);
+        addr = lower_object_addr(c, n);
+        for (int k = 0; k < rec.neb; k++) {
+            if (rec.cls[k] == ABI_CLASS_SSE) {
+                vals[k] = lower_load_sse_part(c, addr, k * 8, rec.bytes[k]);
+            } else {
+                vals[k] = fresh(c);
+                lower_load_bytes_off(c, vals[k], addr, k * 8, rec.bytes[k]);
+            }
+        }
+        for (int k = 0; k < rec.neb; k++) {
+            int sse_part = rec.cls[k] == ABI_CLASS_SSE;
+
+            emit(c, (Instr){
+                .op = LIR_MOV,
+                .dst = LIR_NO_VREG,
+                .a = lir_vreg(vals[k]),
+                .b = lir_phys(sse_part ? PHYS_XMM0 + sse++
+                                       : (gpr++ == 0 ? PHYS_RAX : PHYS_RDX)),
+                .fpw = !sse_part ? LIR_FP_NONE
+                       : rec.bytes[k] == 8 ? LIR_FP_F64 : LIR_FP_F32,
+            });
+        }
     }
     emit(c, (Instr){ .op = LIR_JMP, .label = c->ret_label });
 }

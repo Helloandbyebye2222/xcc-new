@@ -4,7 +4,7 @@
 
 #include "type.h"
 
-/* SysV AMD64 record passing (integer-only; no SSE). C89 struct/union by-value. */
+/* SysV AMD64 record passing: per-eightbyte INTEGER/SSE classification. */
 
 typedef enum {
     ABI_ARG_GPR,       /* 1–8 bytes in one GPR                         */
