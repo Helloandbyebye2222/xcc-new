@@ -3,7 +3,8 @@
 /* abi_sysv_amd64.c - System V AMD64 ABI classification for call arguments and returns.
  *
  * Decides whether an argument or return value uses GPRs, the stack, or an
- * sret pointer. Only the integer/pointer record subset is covered. */
+ * sret pointer. abi_classify_record is the per-eightbyte classifier; the
+ * older size-based plans remain until callers migrate. */
 #include "abi_sysv_amd64.h"
 
 static int align_up(int n, int align)
@@ -16,6 +17,105 @@ static int align_up(int n, int align)
 int abi_type_is_record_pass(Type *ty)
 {
     return type_is_record(ty) && type_struct_is_complete(ty);
+}
+
+/* Merge rule (psABI 3.2.3 step 4): INTEGER beats SSE, SSE beats NO_CLASS. */
+static void abi_class_merge(AbiClass *slot, AbiClass add)
+{
+    if (*slot == ABI_CLASS_INTEGER || add == ABI_CLASS_NONE)
+        return;
+    if (add == ABI_CLASS_INTEGER || *slot == ABI_CLASS_NONE)
+        *slot = add;
+}
+
+static void abi_class_range(AbiClass cls[2], int first, int last, AbiClass c)
+{
+    for (int b = first / 8; b <= last / 8 && b < 2; b++)
+        abi_class_merge(&cls[b], c);
+}
+
+/* Classify every scalar by its real byte offset, flattening arrays, nested
+ * records and unions.  Returns 0 when the type forces MEMORY. */
+static int abi_classify_walk(Type *ty, int base, AbiClass cls[2])
+{
+    ty = type_unqualified(ty);
+    if (type_is_floating(ty)) {
+        if (type_size(ty) > 8)      /* long double: class X87 */
+            return 0;
+        abi_class_range(cls, base, base + type_size(ty) - 1, ABI_CLASS_SSE);
+        return 1;
+    }
+    if (type_is_array(ty)) {
+        Type *elem = type_array_elem(ty);
+        int esz = type_size(elem);
+
+        for (int i = 0; i < type_array_count(ty); i++)
+            if (!abi_classify_walk(elem, base + i * esz, cls))
+                return 0;
+        return 1;
+    }
+    if (type_is_record(ty)) {
+        for (int i = 0; i < ty->nmembers; i++) {
+            Member *m = &ty->members[i];
+
+            if (m->is_bitfield) {
+                if (m->bit_width == 0)
+                    continue;
+                abi_class_range(cls, base + m->offset + m->bit_offset / 8,
+                                base + m->offset +
+                                (m->bit_offset + m->bit_width - 1) / 8,
+                                ABI_CLASS_INTEGER);
+            } else if (!abi_classify_walk(m->ty, base + m->offset, cls)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    /* integers, pointers, enums */
+    if (type_size(ty) > 0)
+        abi_class_range(cls, base, base + type_size(ty) - 1,
+                        ABI_CLASS_INTEGER);
+    return 1;
+}
+
+void abi_classify_record(Type *ty, AbiRecordPlan *out)
+{
+    AbiClass cls[2] = { ABI_CLASS_NONE, ABI_CLASS_NONE };
+    int sz = type_size(ty);
+
+    out->size = sz;
+    out->memory = 0;
+    out->neb = 0;
+    out->cls[0] = out->cls[1] = ABI_CLASS_NONE;
+    out->bytes[0] = out->bytes[1] = 0;
+    out->ngpr = out->nsse = 0;
+
+    if (sz > 16 || !abi_classify_walk(ty, 0, cls)) {
+        out->memory = 1;
+        return;
+    }
+    out->neb = sz > 8 ? 2 : 1;
+    for (int i = 0; i < out->neb; i++) {
+        /* A zero-size record keeps the legacy one-GPR plan. */
+        AbiClass c = (sz == 0 || cls[i] == ABI_CLASS_INTEGER)
+                     ? ABI_CLASS_INTEGER : ABI_CLASS_SSE;
+
+        out->cls[i] = c;
+        out->bytes[i] = sz - i * 8 < 8 ? sz - i * 8 : 8;
+        if (c == ABI_CLASS_INTEGER)
+            out->ngpr++;
+        else
+            out->nsse++;
+    }
+}
+
+/* All-or-nothing: if either pool is short the whole record goes on the
+ * stack, while later scalar arguments may still use what remains. */
+int abi_record_fits(const AbiRecordPlan *plan, int gpr_used, int sse_used)
+{
+    if (!plan || plan->memory || gpr_used < 0 || sse_used < 0)
+        return 0;
+    return plan->ngpr <= 6 - gpr_used && plan->nsse <= 8 - sse_used;
 }
 
 void abi_arg_plan(Type *ty, AbiArgPlan *out)

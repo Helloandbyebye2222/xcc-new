@@ -71,8 +71,15 @@ $(BUILD)/parser.o: $(BUILD)/parser.c | $(BUILD)
 $(BUILD)/lir-tests: $(LIR_TEST_SRCS) $(LIR_TEST_OBJS)
 	$(CC) $(CFLAGS) $(CPPFLAGS) $(LIR_TEST_SRCS) $(LIR_TEST_OBJS) -o $@
 
-test: $(BIN) $(BUILD)/lir-tests
+# ABI classifier unit test (links only the ABI module, types and arena).
+$(BUILD)/abi-classify-test: tests/abi/classify_test.c $(BUILD)/abi_sysv_amd64.o \
+                            $(BUILD)/type.o $(BUILD)/arena.o $(BUILD)/diag.o \
+                            $(BUILD)/source.o
+	$(CC) $(CFLAGS) $(CPPFLAGS) $^ -o $@
+
+test: $(BIN) $(BUILD)/lir-tests $(BUILD)/abi-classify-test
 	./$(BUILD)/lir-tests
+	./$(BUILD)/abi-classify-test
 	./tests/run.sh
 	./tests/run-cpp.sh
 	./tests/run-cpp-driver.sh
