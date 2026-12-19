@@ -1442,9 +1442,30 @@ static void append_operand(Operand **items, int *nitems, int *cap, Operand item)
     (*items)[(*nitems)++] = item;
 }
 
+/* Stack argument slot plus its "starts 16-aligned" flag (see
+ * Instr.call_arg_align16).  The flag array grows with the operand array. */
+static void append_stack_slot(Operand **items, unsigned char **align16,
+                              int *nitems, int *cap, Operand item, int a16)
+{
+    int old_cap = *cap;
+    int n = *nitems;
+
+    append_operand(items, nitems, cap, item);
+    if (*cap != old_cap || !*align16) {
+        unsigned char *grown = arena_alloc((size_t)*cap);
+
+        memset(grown, 0, (size_t)*cap);
+        if (*align16)
+            memcpy(grown, *align16, (size_t)n);
+        *align16 = grown;
+    }
+    (*align16)[n] = (unsigned char)(a16 != 0);
+}
+
 static int lower_marshal_record_arg(LowerCtx *c, Node *arg, Operand *reg_slots,
                                     int *nreg, Operand *sse_slots, int *nsse,
-                                    Operand **stack_slots, int *nstack,
+                                    Operand **stack_slots,
+                                    unsigned char **stack_a16, int *nstack,
                                     int *stack_cap)
 {
     AbiRecordPlan rp;
@@ -1464,7 +1485,9 @@ static int lower_marshal_record_arg(LowerCtx *c, Node *arg, Operand *reg_slots,
                         (rp.size - i * 8) : 8;
 
             lower_load_bytes_off(c, v, addr, i * 8, chunk < 8 ? chunk : 8);
-            append_operand(stack_slots, nstack, stack_cap, lir_vreg(v));
+            append_stack_slot(stack_slots, stack_a16, nstack, stack_cap,
+                              lir_vreg(v),
+                              i == 0 && abi_stack_arg_align(arg->ty) == 16);
         }
         return 0;
     }
@@ -1798,6 +1821,8 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
     Operand reg_slots[6];
     Operand sse_slots[8];
     Operand *stack_slots = NULL;
+    unsigned char *stack_a16 = NULL;
+    unsigned char *arg_a16 = NULL;
     int nreg = 0;
     int nsse = 0;
     int nstack = 0;
@@ -1841,20 +1866,23 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
     for (a = n->args; a; a = a->next) {
         if (abi_type_is_record_pass(a->ty)) {
             lower_marshal_record_arg(c, a, reg_slots, &nreg, sse_slots, &nsse,
-                                     &stack_slots, &nstack, &stack_cap);
+                                     &stack_slots, &stack_a16, &nstack,
+                                     &stack_cap);
             continue;
         }
 
         int v = lower_expr(c, a);
 
         if (type_is_floating(a->ty) && float_width(a->ty) == LIR_FP_F80)
-            append_operand(&stack_slots, &nstack, &stack_cap, lir_vreg(v));
+            append_stack_slot(&stack_slots, &stack_a16, &nstack,
+                              &stack_cap, lir_vreg(v), 0);
         else if (type_is_floating(a->ty) && nsse < 8)
             sse_slots[nsse++] = lir_vreg(v);
         else if (!type_is_floating(a->ty) && nreg < 6)
             reg_slots[nreg++] = lir_vreg(v);
         else
-            append_operand(&stack_slots, &nstack, &stack_cap, lir_vreg(v));
+            append_stack_slot(&stack_slots, &stack_a16, &nstack,
+                              &stack_cap, lir_vreg(v), 0);
     }
 
     if (nreg > 6)
@@ -1871,6 +1899,11 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
         args[nreg + i] = sse_slots[i];
     for (i = 0; i < nstack; i++)
         args[nreg + nsse + i] = stack_slots[i];
+    if (stack_a16) {
+        arg_a16 = arena_alloc((size_t)total);
+        memset(arg_a16, 0, (size_t)total);
+        memcpy(arg_a16 + nreg + nsse, stack_a16, (size_t)nstack);
+    }
     for (i = 0; i < total; i++) {
         if (args[i].kind != OPND_VREG)
             diag_fatal("internal error: call argument is not a virtual register");
@@ -1897,6 +1930,7 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
             .call_nsse = nsse,
             .call_args = args,
             .call_arg_types = arg_types,
+            .call_arg_align16 = arg_a16,
             .call_ret_type = call_result == LIR_NO_VREG
                            ? LIR_TYPE_I64
                            : lir_vreg_type(c->lf, call_result),
