@@ -24,7 +24,7 @@ sources and are run separately (see [repos/README.md](repos/README.md)).
 | --- | --- |
 | Preprocessor | `src/cpp/` (`cpp.c`, `macro.c`, `expr.c`, `include.c`), `src/source.c` |
 | Token adapter and parser | `src/lexer.c`, `src/parser.y` (Bison), `src/ast.c` |
-| Semantic analysis | `src/sema*.c`, `src/type.c`, `src/intconst.c`, `src/abi_sysv_amd64.c` |
+| Semantic analysis | `src/sema*.c`, `src/type.c`, `src/intconst.c`, `src/abi_sysv_amd64.c`, `src/pool.c`, `src/symtab.c` |
 | AST optimization | `src/ast_opt.c`, `src/ast_const_fold.c`, `src/ast_const_prop.c` |
 | Lowering to LIR | `src/lower.c`, `src/lir.c`, `src/lir_cfg.c` |
 | LIR optimization | `src/lir_opt.c` and the `src/lir_*.c` passes |
