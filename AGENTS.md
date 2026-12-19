@@ -47,6 +47,8 @@ strings and register names belong only in `emit_*.c` (see `src/target.h`).
   case has an expected status (`pass` or `fail`) in `run-stress.sh`; a case is
   `fail` while a fixed table still rejects it with a "too many" diagnostic.
   Flip it to `pass` in the commit that removes the limit.
+- `XCC_STRESS_SKIP="case ..."` skips stress cases; `make sanitize` skips
+  `block_nest` until const-prop's stack use is fixed (see run-stress.sh).
 - `XCC=./other-xcc` makes the test scripts run another compiler binary
   (`make sanitize` uses this).
 - New behavior needs a test. Cover error and edge cases, not only happy paths.

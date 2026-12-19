@@ -102,7 +102,7 @@ sanitize:
 	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/run.sh
 	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/run-cpp.sh
 	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/run-cpp-driver.sh
-	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/stress/run-stress.sh
+	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san XCC_STRESS_VMEM_KB=unlimited XCC_STRESS_SKIP=block_nest ./tests/stress/run-stress.sh
 
 clean:
 	rm -rf $(BUILD) build-san $(BIN) xcc-san

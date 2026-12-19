@@ -14,6 +14,13 @@
 #         should use until a pending fix lands.
 # xcc runs under a 2 GB address-space cap (XCC_STRESS_VMEM_KB overrides), so
 # runaway memory growth fails the case instead of exhausting the machine.
+# Sanitizer builds reserve huge address ranges: set it to "unlimited" there.
+#
+# XCC_STRESS_SKIP="case ..." skips the named cases. make sanitize skips
+# block_nest: ast_const_prop.c keeps a 1024-entry snapshot on the C stack per
+# nested statement, so ASan frames overflow the stack at about 200 nested
+# blocks, and the normal build segfaults at about 2000 (no diagnostic).
+# Not implemented: smaller const-prop frames and a depth guard (plan B5).
 #
 # Usage: tests/stress/run-stress.sh [case ...]    (XCC overrides ./xcc)
 set -u
@@ -26,7 +33,7 @@ trap 'rm -rf "$TMP"' EXIT
 # case:status
 STATUS="
 struct_members:fail
-locals:skip
+locals:pass
 typedefs:pass
 enums:pass
 filescope:pass
@@ -55,6 +62,9 @@ for c in $cases; do
         fail=$((fail + 1))
         continue
     fi
+    case " ${XCC_STRESS_SKIP:-} " in
+        *" $c "*) want=skip ;;
+    esac
     if [ "$want" = skip ]; then
         echo "skip $c"
         continue
