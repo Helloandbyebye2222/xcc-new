@@ -2086,6 +2086,18 @@ static void sema_scan_call_member_scratch(Node *n, int *maxsz)
             *maxsz = sz;
     }
 
+    if (n->kind == ND_COND && abi_type_is_record_pass(n->ty)) {
+        /* Record-valued ?: materializes a call arm in the scratch slot. */
+        Node *arm[2] = { n->then_expr, n->else_expr };
+
+        for (int i = 0; i < 2; i++) {
+            if (arm[i] && arm[i]->kind == ND_CALL &&
+                abi_type_is_record_pass(arm[i]->ty) &&
+                type_size(arm[i]->ty) > *maxsz)
+                *maxsz = type_size(arm[i]->ty);
+        }
+    }
+
     switch (n->kind) {
     case ND_MEMBER:
         sema_scan_call_member_scratch(n->lhs, maxsz);
