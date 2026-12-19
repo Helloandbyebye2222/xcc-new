@@ -691,7 +691,14 @@ static void append_instr(Instr **instrs, int *ninstr, int *cap, Instr ins)
    the canonical value between fragments and on CFG edges, so joins and
    critical edges need no path-specific repair copies.  Keeping consecutive
    touches together avoids reloads within expression chains while still
-   shortening fragments enough to relieve local register pressure. */
+   shortening fragments enough to relieve local register pressure.
+
+   Memory is linear in the final instruction count (blocks reuse two buffers).
+   Not implemented: linear time.  Each split vreg still scans every block
+   (block_mentions_vreg, instr_mentions_vreg), and the allocator's free-register
+   check walks active intervals, so a function with thousands of spilled
+   vregs spends time quadratic in their number: about 1 s at 2000 locals and 8 s
+   at 4000. */
 static int materialize_spill_fragments(LirFn *lf, const Liveness *lv,
                                        const AllocResult *first,
                                        unsigned char **force_stack_out,
@@ -737,14 +744,24 @@ static int materialize_spill_fragments(LirFn *lf, const Liveness *lv,
             force_stack[v] = 1;
     }
 
+    /* Each split rewrites a block into a fresh array. Allocating one per
+     * (vreg, block) pair is quadratic in memory, because the arena never
+     * frees, so every block ping-pongs between two buffers that grow
+     * geometrically. A block's original array is never reused as scratch,
+     * since nothing guarantees that nobody else points at it. */
+    Instr **spare = arena_alloc_zeroed((size_t)lf->nblocks * sizeof(*spare));
+    int *spare_cap = arena_alloc_zeroed((size_t)lf->nblocks *
+                                        sizeof(*spare_cap));
+    unsigned char *own_buffer = arena_alloc_zeroed((size_t)lf->nblocks);
+
     for (int v = 0; v < original_nv; v++) {
         if (!split[v])
             continue;
         for (int b = 0; b < lf->nblocks; b++) {
             LirBlock *block = &lf->blocks[b];
-            Instr *new_instrs = NULL;
+            Instr *new_instrs = spare[b];
             int new_ninstr = 0;
-            int new_cap = 0;
+            int new_cap = spare_cap[b];
             int fragment = LIR_NO_VREG;
             int fragment_defined = 0;
             int previous_touched = 0;
@@ -811,6 +828,11 @@ static int materialize_spill_fragments(LirFn *lf, const Liveness *lv,
                              fragment_move(v, fragment));
                 (*split_moves)++;
             }
+            if (own_buffer[b]) {
+                spare[b] = block->instrs;
+                spare_cap[b] = block->cap;
+            }
+            own_buffer[b] = 1;
             block->instrs = new_instrs;
             block->ninstr = new_ninstr;
             block->cap = new_cap;
