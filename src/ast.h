@@ -322,6 +322,10 @@ struct ExternalDecl {
     Function *function;
     GlobalObject *object;
     ExternalDecl *next;
+    /* List head only, filled by external_append so appends are O(1). */
+    ExternalDecl *tail;
+    Function *last_function;
+    int tail_cached;
 };
 
 /* File-scope typedef collected before functions (parser → sema). */
@@ -331,6 +335,7 @@ struct TypedefDecl {
     Declarator *decl;
     SourceLoc loc;
     TypedefDecl *next;
+    TypedefDecl *tail;  /* list head only: last node, for O(1) append */
 };
 
 /* One field in a struct declaration list (parser → struct_tag_define). */

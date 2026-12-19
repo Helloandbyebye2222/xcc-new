@@ -2881,6 +2881,7 @@ GlobalObject *sema_block_static_objects(void)
 void sema(ExternalDecl *prog)
 {
     functab_reset();
+    scope_init_translation_unit();
     typedef_reset();
     block_static_objects = NULL;
     block_static_tail = NULL;

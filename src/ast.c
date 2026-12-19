@@ -742,10 +742,10 @@ TypedefDecl *typedef_decl_append(TypedefDecl *list, Type *spec, Declarator *decl
     if (!list)
         return td;
 
-    TypedefDecl *tail = list;
-    while (tail->next)
-        tail = tail->next;
+    /* The head remembers the tail; each node is appended alone. */
+    TypedefDecl *tail = list->tail ? list->tail : list;
     tail->next = td;
+    list->tail = td;
     return list;
 }
 
@@ -1023,23 +1023,34 @@ ExternalDecl *external_declaration(Type *spec, Declarator *decl,
     return external;
 }
 
+/* Append `external` (possibly a short chain) and link consecutive functions
+ * through Function.next. The head caches the list tail and the last function
+ * seen, so building a list of N declarations is linear, not quadratic. */
 ExternalDecl *external_append(ExternalDecl *list, ExternalDecl *external)
 {
+    ExternalDecl *n;
+
     if (!list)
         return external;
 
-    ExternalDecl *tail = list;
-    Function *last_function = NULL;
-    while (tail->next) {
-        if (tail->kind == EXT_FUNCTION)
-            last_function = tail->function;
-        tail = tail->next;
+    if (!list->tail_cached) {
+        list->tail = list;
+        list->last_function = NULL;
+        for (n = list; n; n = n->next) {
+            if (n->kind == EXT_FUNCTION)
+                list->last_function = n->function;
+            list->tail = n;
+        }
+        list->tail_cached = 1;
     }
-    if (tail->kind == EXT_FUNCTION)
-        last_function = tail->function;
-    tail->next = external;
-    if (last_function && external->kind == EXT_FUNCTION)
-        last_function->next = external->function;
+    list->tail->next = external;
+    if (list->last_function && external->kind == EXT_FUNCTION)
+        list->last_function->next = external->function;
+    for (n = external; n; n = n->next) {
+        if (n->kind == EXT_FUNCTION)
+            list->last_function = n->function;
+        list->tail = n;
+    }
     return list;
 }
 

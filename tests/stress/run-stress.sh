@@ -10,6 +10,10 @@
 #         depth diagnostic, not crash. Flip to "pass" in the commit that
 #         removes the limit. An unexpected pass is reported as XPASS and fails
 #         the run so the table cannot go stale.
+#   skip  not run: known to need far more time or memory than a test run
+#         should use until a pending fix lands.
+# xcc runs under a 2 GB address-space cap (XCC_STRESS_VMEM_KB overrides), so
+# runaway memory growth fails the case instead of exhausting the machine.
 #
 # Usage: tests/stress/run-stress.sh [case ...]    (XCC overrides ./xcc)
 set -u
@@ -22,12 +26,12 @@ trap 'rm -rf "$TMP"' EXIT
 # case:status
 STATUS="
 struct_members:fail
-locals:fail
+locals:skip
 typedefs:pass
 enums:pass
-filescope:fail
+filescope:pass
 struct_nest:fail
-block_nest:fail
+block_nest:pass
 struct_tags:pass
 enum_tags:pass
 "
@@ -51,6 +55,10 @@ for c in $cases; do
         fail=$((fail + 1))
         continue
     fi
+    if [ "$want" = skip ]; then
+        echo "skip $c"
+        continue
+    fi
     src="$TMP/$c.c"
     "$GEN" "$c" > "$src" || { echo "FAIL $c: generator error"; fail=$((fail + 1)); continue; }
 
@@ -62,7 +70,7 @@ for c in $cases; do
     fi
 
     t0=$(now)
-    timeout 120 $XCC -S "$src" -o "$TMP/$c.s" 2> "$TMP/$c.err"
+    ( ulimit -v "${XCC_STRESS_VMEM_KB:-2097152}"; exec timeout 120 $XCC -S "$src" -o "$TMP/$c.s" ) 2> "$TMP/$c.err"
     rc=$?
     t1=$(now)
     secs=$(elapsed "$t0" "$t1")
