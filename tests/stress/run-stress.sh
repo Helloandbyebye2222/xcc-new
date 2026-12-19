@@ -1,0 +1,109 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Stress harness for the fixed-limit removal work.
+#
+# For every case in tests/stress/gen-limits.sh: build with gcc (the reference),
+# build with xcc, run both, and compare exit codes. Each case carries an
+# expected status in STATUS below:
+#   pass  xcc must compile and run it correctly.
+#   fail  a known limit still rejects it; xcc must fail with a "too many" or
+#         depth diagnostic, not crash. Flip to "pass" in the commit that
+#         removes the limit. An unexpected pass is reported as XPASS and fails
+#         the run so the table cannot go stale.
+#
+# Usage: tests/stress/run-stress.sh [case ...]    (XCC overrides ./xcc)
+set -u
+
+XCC=${XCC:-./xcc}
+GEN=tests/stress/gen-limits.sh
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# case:status
+STATUS="
+struct_members:fail
+locals:fail
+typedefs:fail
+enums:fail
+filescope:fail
+struct_nest:fail
+block_nest:fail
+struct_tags:fail
+enum_tags:fail
+"
+
+if [ "$#" -gt 0 ]; then
+    cases="$*"
+else
+    cases=$(echo "$STATUS" | sed 's/:.*//' | grep .)
+fi
+
+# Wall-clock seconds with one decimal, for the timing column.
+now() { date +%s.%N; }
+elapsed() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
+
+pass=0
+fail=0
+for c in $cases; do
+    want=$(echo "$STATUS" | grep "^$c:" | sed 's/^[^:]*://')
+    if [ -z "$want" ]; then
+        echo "FAIL $c: no expected status in run-stress.sh"
+        fail=$((fail + 1))
+        continue
+    fi
+    src="$TMP/$c.c"
+    "$GEN" "$c" > "$src" || { echo "FAIL $c: generator error"; fail=$((fail + 1)); continue; }
+
+    if ! gcc -std=c89 -w "$src" -o "$TMP/$c.gcc" 2> "$TMP/gcc.err" ||
+       ! "$TMP/$c.gcc"; then
+        echo "FAIL $c: gcc reference does not build or run clean"
+        fail=$((fail + 1))
+        continue
+    fi
+
+    t0=$(now)
+    timeout 120 $XCC -S "$src" -o "$TMP/$c.s" 2> "$TMP/$c.err"
+    rc=$?
+    t1=$(now)
+    secs=$(elapsed "$t0" "$t1")
+
+    got=fail
+    detail=""
+    if [ "$rc" -eq 0 ]; then
+        if gcc "$TMP/$c.s" -o "$TMP/$c.xcc" 2> "$TMP/link.err" &&
+           "$TMP/$c.xcc"; then
+            got=pass
+        else
+            got=wrong
+            detail="assembled program failed (miscompile)"
+        fi
+    elif [ "$rc" -ge 124 ]; then
+        got=crash
+        detail="xcc exited $rc (timeout or signal)"
+    else
+        detail=$(grep -m1 'error:' "$TMP/$c.err" | sed 's/^.*error: //')
+        case "$detail" in
+            *"too many"*|*"too deeply"*|*"nesting"*|*"translation limit"*) ;;
+            *) got=crash; detail="unexpected diagnostic: $detail" ;;
+        esac
+    fi
+
+    if [ "$got" = "$want" ]; then
+        if [ "$want" = pass ]; then
+            echo "ok   $c -> pass (${secs}s)"
+        else
+            echo "xfail $c -> $detail (${secs}s)"
+        fi
+        pass=$((pass + 1))
+    elif [ "$got" = pass ] && [ "$want" = fail ]; then
+        echo "XPASS $c: limit is gone; set its status to pass in run-stress.sh"
+        fail=$((fail + 1))
+    else
+        echo "FAIL $c: expected $want, got $got ${detail:+($detail)}"
+        fail=$((fail + 1))
+    fi
+done
+
+echo "----"
+echo "$pass stress cases as expected, $fail not"
+[ "$fail" -eq 0 ]

@@ -4,7 +4,7 @@
 # diagnostic cases against it.
 set -u
 
-XCC=./xcc
+XCC=${XCC:-./xcc}
 DIR="tests/cases"
 ABI_DIR="tests/abi"
 TMP=$(mktemp -d)

@@ -26,7 +26,7 @@ GEN_OBJS = $(BUILD)/parser.o
 
 DEPS = $(OBJS:.o=.d) $(GEN_OBJS:.o=.d)
 
-.PHONY: all clean test examples
+.PHONY: all clean test examples stress sanitize
 
 LIR_TEST_SRCS = tests/lir/main.c tests/lir/test.c \
                 tests/lir/algebraic.c tests/lir/strength_reduce.c \
@@ -87,7 +87,24 @@ test: $(BIN) $(BUILD)/lir-tests $(BUILD)/abi-classify-test
 examples: $(BIN)
 	./examples/build.sh
 
+# Stress inputs for the table-limit work (see tests/stress/run-stress.sh).
+stress: $(BIN)
+	./tests/stress/run-stress.sh
+
+# ASan + UBSan build in its own directory, then the full test suite and the
+# stress set against it. Leak detection is off: the compiler never frees its
+# arena before exit, so LeakSanitizer would flag every run.
+SAN_FLAGS = -std=c11 -Wall -Wextra -g -O1 -fno-omit-frame-pointer \
+            -fsanitize=address,undefined -fno-sanitize-recover=undefined
+sanitize:
+	$(MAKE) BUILD=build-san BIN=xcc-san CFLAGS="$(SAN_FLAGS)" xcc-san build-san/lir-tests
+	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./build-san/lir-tests
+	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/run.sh
+	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/run-cpp.sh
+	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/run-cpp-driver.sh
+	ASAN_OPTIONS=detect_leaks=0 XCC=./xcc-san ./tests/stress/run-stress.sh
+
 clean:
-	rm -rf $(BUILD) $(BIN)
+	rm -rf $(BUILD) build-san $(BIN) xcc-san
 
 -include $(DEPS)
