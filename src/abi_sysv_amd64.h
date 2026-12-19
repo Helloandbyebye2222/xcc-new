@@ -9,7 +9,7 @@
 typedef enum {
     ABI_ARG_GPR,       /* 1–8 bytes in one GPR                         */
     ABI_ARG_GPR_PAIR,  /* 9–16 bytes in two GPRs                       */
-    ABI_ARG_STACK,     /* >16 bytes copied to the caller's stack arg area */
+    ABI_ARG_STACK,     /* MEMORY class: copied to the caller's stack arg area */
 } AbiArgKind;
 
 typedef enum {

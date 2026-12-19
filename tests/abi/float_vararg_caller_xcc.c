@@ -25,6 +25,16 @@ union UFD { float a; double b; };
 struct NEST { struct { float x, y; } p; struct { float z; int w; } q; };
 struct BF { float a; int b : 5; };
 struct DA2 { double v[2]; };
+struct XL1 { long double a; };
+struct XLA { long double v[1]; };
+struct XLN { struct { long double x; } p; };
+union UXL { long double a; long double b; };
+struct XL2 { long double a, b; };
+struct XLI { long double a; int b; };
+struct XIL { char c; long double a; };
+struct XLD { double d; long double a; };
+union UXI { long double a; int b; };
+union UXD { long double a; double b; };
 
 static struct F1 fill_F1(int n)
 {
@@ -399,6 +409,164 @@ static int check_DA2(struct DA2 s, int n)
     return bad;
 }
 
+static struct XL1 fill_XL1(int n)
+{
+    struct XL1 s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XL1(struct XL1 s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XLA fill_XLA(int n)
+{
+    struct XLA s;
+    memset(&s, 0, sizeof s);
+    s.v[0] = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XLA(struct XLA s, int n)
+{
+    int bad = 0;
+    bad += s.v[0] != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XLN fill_XLN(int n)
+{
+    struct XLN s;
+    memset(&s, 0, sizeof s);
+    s.p.x = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XLN(struct XLN s, int n)
+{
+    int bad = 0;
+    bad += s.p.x != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static union UXL fill_UXL(int n)
+{
+    union UXL s;
+    memset(&s, 0, sizeof s);
+    s.b = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXL(union UXL s, int n)
+{
+    int bad = 0;
+    bad += s.b != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XL2 fill_XL2(int n)
+{
+    struct XL2 s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    s.b = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XL2(struct XL2 s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    bad += s.b != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static struct XLI fill_XLI(int n)
+{
+    struct XLI s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    s.b = (int)(n * 7 + 2);
+    return s;
+}
+
+static int check_XLI(struct XLI s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    bad += s.b != (int)(n * 7 + 2);
+    return bad;
+}
+
+static struct XIL fill_XIL(int n)
+{
+    struct XIL s;
+    memset(&s, 0, sizeof s);
+    s.c = (char)(n * 7 + 1);
+    s.a = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XIL(struct XIL s, int n)
+{
+    int bad = 0;
+    bad += s.c != (char)(n * 7 + 1);
+    bad += s.a != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static struct XLD fill_XLD(int n)
+{
+    struct XLD s;
+    memset(&s, 0, sizeof s);
+    s.d = (double)((n * 7 + 1) * 0.5);
+    s.a = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XLD(struct XLD s, int n)
+{
+    int bad = 0;
+    bad += s.d != (double)((n * 7 + 1) * 0.5);
+    bad += s.a != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static union UXI fill_UXI(int n)
+{
+    union UXI s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXI(union UXI s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static union UXD fill_UXD(int n)
+{
+    union UXD s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXD(union UXD s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
 int vtake_F1(int n, ...);
 int vgpr_F1(long a1, long a2, long a3, long a4, ...);
 int vxmm_F1(double d1, double d2, double d3, double d4, double d5, double d6, ...);
@@ -524,6 +692,66 @@ int vgpr_DA2(long a1, long a2, long a3, long a4, ...);
 int vxmm_DA2(double d1, double d2, double d3, double d4, double d5, double d6, ...);
 int vmix_DA2(int n, ...);
 int vexpr_DA2(int n, ...);
+
+int vtake_XL1(int n, ...);
+int vgpr_XL1(long a1, long a2, long a3, long a4, ...);
+int vxmm_XL1(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_XL1(int n, ...);
+int vexpr_XL1(int n, ...);
+
+int vtake_XLA(int n, ...);
+int vgpr_XLA(long a1, long a2, long a3, long a4, ...);
+int vxmm_XLA(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_XLA(int n, ...);
+int vexpr_XLA(int n, ...);
+
+int vtake_XLN(int n, ...);
+int vgpr_XLN(long a1, long a2, long a3, long a4, ...);
+int vxmm_XLN(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_XLN(int n, ...);
+int vexpr_XLN(int n, ...);
+
+int vtake_UXL(int n, ...);
+int vgpr_UXL(long a1, long a2, long a3, long a4, ...);
+int vxmm_UXL(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_UXL(int n, ...);
+int vexpr_UXL(int n, ...);
+
+int vtake_XL2(int n, ...);
+int vgpr_XL2(long a1, long a2, long a3, long a4, ...);
+int vxmm_XL2(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_XL2(int n, ...);
+int vexpr_XL2(int n, ...);
+
+int vtake_XLI(int n, ...);
+int vgpr_XLI(long a1, long a2, long a3, long a4, ...);
+int vxmm_XLI(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_XLI(int n, ...);
+int vexpr_XLI(int n, ...);
+
+int vtake_XIL(int n, ...);
+int vgpr_XIL(long a1, long a2, long a3, long a4, ...);
+int vxmm_XIL(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_XIL(int n, ...);
+int vexpr_XIL(int n, ...);
+
+int vtake_XLD(int n, ...);
+int vgpr_XLD(long a1, long a2, long a3, long a4, ...);
+int vxmm_XLD(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_XLD(int n, ...);
+int vexpr_XLD(int n, ...);
+
+int vtake_UXI(int n, ...);
+int vgpr_UXI(long a1, long a2, long a3, long a4, ...);
+int vxmm_UXI(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_UXI(int n, ...);
+int vexpr_UXI(int n, ...);
+
+int vtake_UXD(int n, ...);
+int vgpr_UXD(long a1, long a2, long a3, long a4, ...);
+int vxmm_UXD(double d1, double d2, double d3, double d4, double d5, double d6, ...);
+int vmix_UXD(int n, ...);
+int vexpr_UXD(int n, ...);
 
 int main(void)
 {
@@ -653,6 +881,66 @@ int main(void)
     bad += vxmm_DA2(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_DA2(6), 99.5, 6);
     bad += vmix_DA2(7, 42, fill_DA2(7), 3.25, fill_DA2(8), 77L);
     bad += vexpr_DA2(9, fill_DA2(9), fill_DA2(9), fill_DA2(9), fill_DA2(9), fill_DA2(9), fill_DA2(9));
+
+    bad += vtake_XL1(3, fill_XL1(3));
+    bad += vgpr_XL1(1, 2, 3, 4, 5L, fill_XL1(5), 99L, 5);
+    bad += vxmm_XL1(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XL1(6), 99.5, 6);
+    bad += vmix_XL1(7, 42, fill_XL1(7), 3.25, fill_XL1(8), 77L);
+    bad += vexpr_XL1(9, fill_XL1(9), fill_XL1(9), fill_XL1(9), fill_XL1(9), fill_XL1(9), fill_XL1(9));
+
+    bad += vtake_XLA(3, fill_XLA(3));
+    bad += vgpr_XLA(1, 2, 3, 4, 5L, fill_XLA(5), 99L, 5);
+    bad += vxmm_XLA(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLA(6), 99.5, 6);
+    bad += vmix_XLA(7, 42, fill_XLA(7), 3.25, fill_XLA(8), 77L);
+    bad += vexpr_XLA(9, fill_XLA(9), fill_XLA(9), fill_XLA(9), fill_XLA(9), fill_XLA(9), fill_XLA(9));
+
+    bad += vtake_XLN(3, fill_XLN(3));
+    bad += vgpr_XLN(1, 2, 3, 4, 5L, fill_XLN(5), 99L, 5);
+    bad += vxmm_XLN(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLN(6), 99.5, 6);
+    bad += vmix_XLN(7, 42, fill_XLN(7), 3.25, fill_XLN(8), 77L);
+    bad += vexpr_XLN(9, fill_XLN(9), fill_XLN(9), fill_XLN(9), fill_XLN(9), fill_XLN(9), fill_XLN(9));
+
+    bad += vtake_UXL(3, fill_UXL(3));
+    bad += vgpr_UXL(1, 2, 3, 4, 5L, fill_UXL(5), 99L, 5);
+    bad += vxmm_UXL(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_UXL(6), 99.5, 6);
+    bad += vmix_UXL(7, 42, fill_UXL(7), 3.25, fill_UXL(8), 77L);
+    bad += vexpr_UXL(9, fill_UXL(9), fill_UXL(9), fill_UXL(9), fill_UXL(9), fill_UXL(9), fill_UXL(9));
+
+    bad += vtake_XL2(3, fill_XL2(3));
+    bad += vgpr_XL2(1, 2, 3, 4, 5L, fill_XL2(5), 99L, 5);
+    bad += vxmm_XL2(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XL2(6), 99.5, 6);
+    bad += vmix_XL2(7, 42, fill_XL2(7), 3.25, fill_XL2(8), 77L);
+    bad += vexpr_XL2(9, fill_XL2(9), fill_XL2(9), fill_XL2(9), fill_XL2(9), fill_XL2(9), fill_XL2(9));
+
+    bad += vtake_XLI(3, fill_XLI(3));
+    bad += vgpr_XLI(1, 2, 3, 4, 5L, fill_XLI(5), 99L, 5);
+    bad += vxmm_XLI(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLI(6), 99.5, 6);
+    bad += vmix_XLI(7, 42, fill_XLI(7), 3.25, fill_XLI(8), 77L);
+    bad += vexpr_XLI(9, fill_XLI(9), fill_XLI(9), fill_XLI(9), fill_XLI(9), fill_XLI(9), fill_XLI(9));
+
+    bad += vtake_XIL(3, fill_XIL(3));
+    bad += vgpr_XIL(1, 2, 3, 4, 5L, fill_XIL(5), 99L, 5);
+    bad += vxmm_XIL(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XIL(6), 99.5, 6);
+    bad += vmix_XIL(7, 42, fill_XIL(7), 3.25, fill_XIL(8), 77L);
+    bad += vexpr_XIL(9, fill_XIL(9), fill_XIL(9), fill_XIL(9), fill_XIL(9), fill_XIL(9), fill_XIL(9));
+
+    bad += vtake_XLD(3, fill_XLD(3));
+    bad += vgpr_XLD(1, 2, 3, 4, 5L, fill_XLD(5), 99L, 5);
+    bad += vxmm_XLD(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLD(6), 99.5, 6);
+    bad += vmix_XLD(7, 42, fill_XLD(7), 3.25, fill_XLD(8), 77L);
+    bad += vexpr_XLD(9, fill_XLD(9), fill_XLD(9), fill_XLD(9), fill_XLD(9), fill_XLD(9), fill_XLD(9));
+
+    bad += vtake_UXI(3, fill_UXI(3));
+    bad += vgpr_UXI(1, 2, 3, 4, 5L, fill_UXI(5), 99L, 5);
+    bad += vxmm_UXI(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_UXI(6), 99.5, 6);
+    bad += vmix_UXI(7, 42, fill_UXI(7), 3.25, fill_UXI(8), 77L);
+    bad += vexpr_UXI(9, fill_UXI(9), fill_UXI(9), fill_UXI(9), fill_UXI(9), fill_UXI(9), fill_UXI(9));
+
+    bad += vtake_UXD(3, fill_UXD(3));
+    bad += vgpr_UXD(1, 2, 3, 4, 5L, fill_UXD(5), 99L, 5);
+    bad += vxmm_UXD(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_UXD(6), 99.5, 6);
+    bad += vmix_UXD(7, 42, fill_UXD(7), 3.25, fill_UXD(8), 77L);
+    bad += vexpr_UXD(9, fill_UXD(9), fill_UXD(9), fill_UXD(9), fill_UXD(9), fill_UXD(9), fill_UXD(9));
 
     return bad != 0;
 }

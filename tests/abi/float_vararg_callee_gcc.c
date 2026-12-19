@@ -25,6 +25,16 @@ union UFD { float a; double b; };
 struct NEST { struct { float x, y; } p; struct { float z; int w; } q; };
 struct BF { float a; int b : 5; };
 struct DA2 { double v[2]; };
+struct XL1 { long double a; };
+struct XLA { long double v[1]; };
+struct XLN { struct { long double x; } p; };
+union UXL { long double a; long double b; };
+struct XL2 { long double a, b; };
+struct XLI { long double a; int b; };
+struct XIL { char c; long double a; };
+struct XLD { double d; long double a; };
+union UXI { long double a; int b; };
+union UXD { long double a; double b; };
 
 static struct F1 fill_F1(int n)
 {
@@ -396,6 +406,164 @@ static int check_DA2(struct DA2 s, int n)
     int bad = 0;
     bad += s.v[0] != (double)((n * 7 + 1) * 0.5);
     bad += s.v[1] != (double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static struct XL1 fill_XL1(int n)
+{
+    struct XL1 s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XL1(struct XL1 s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XLA fill_XLA(int n)
+{
+    struct XLA s;
+    memset(&s, 0, sizeof s);
+    s.v[0] = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XLA(struct XLA s, int n)
+{
+    int bad = 0;
+    bad += s.v[0] != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XLN fill_XLN(int n)
+{
+    struct XLN s;
+    memset(&s, 0, sizeof s);
+    s.p.x = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XLN(struct XLN s, int n)
+{
+    int bad = 0;
+    bad += s.p.x != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static union UXL fill_UXL(int n)
+{
+    union UXL s;
+    memset(&s, 0, sizeof s);
+    s.b = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXL(union UXL s, int n)
+{
+    int bad = 0;
+    bad += s.b != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XL2 fill_XL2(int n)
+{
+    struct XL2 s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    s.b = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XL2(struct XL2 s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    bad += s.b != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static struct XLI fill_XLI(int n)
+{
+    struct XLI s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    s.b = (int)(n * 7 + 2);
+    return s;
+}
+
+static int check_XLI(struct XLI s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    bad += s.b != (int)(n * 7 + 2);
+    return bad;
+}
+
+static struct XIL fill_XIL(int n)
+{
+    struct XIL s;
+    memset(&s, 0, sizeof s);
+    s.c = (char)(n * 7 + 1);
+    s.a = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XIL(struct XIL s, int n)
+{
+    int bad = 0;
+    bad += s.c != (char)(n * 7 + 1);
+    bad += s.a != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static struct XLD fill_XLD(int n)
+{
+    struct XLD s;
+    memset(&s, 0, sizeof s);
+    s.d = (double)((n * 7 + 1) * 0.5);
+    s.a = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XLD(struct XLD s, int n)
+{
+    int bad = 0;
+    bad += s.d != (double)((n * 7 + 1) * 0.5);
+    bad += s.a != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static union UXI fill_UXI(int n)
+{
+    union UXI s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXI(union UXI s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static union UXD fill_UXD(int n)
+{
+    union UXD s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXD(union UXD s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
     return bad;
 }
 
@@ -1299,6 +1467,436 @@ int vexpr_DA2(int n, ...)
     VCOPY(ap2, ap);
     { struct DA2 c1 = va_arg(ap2, struct DA2); bad += check_DA2(c1, n); }
     { struct DA2 c2 = va_arg(ap, struct DA2); bad += check_DA2(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_XL1(int n, ...)
+{
+    va_list ap; struct XL1 s; int bad; va_start(ap, n);
+    s = va_arg(ap, struct XL1); bad = check_XL1(s, n); va_end(ap); return bad;
+}
+int vgpr_XL1(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; struct XL1 s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, struct XL1); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_XL1(s, n);
+}
+int vxmm_XL1(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; struct XL1 s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, struct XL1); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_XL1(s, n);
+}
+int vmix_XL1(int n, ...)
+{
+    va_list ap; struct XL1 s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, struct XL1); d = va_arg(ap, double);
+    u = va_arg(ap, struct XL1); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_XL1(s, n) + (d != 3.25) + check_XL1(u, n + 1) +
+           (l != 77);
+}
+static int check2_XL1(struct XL1 a, struct XL1 b, int n) { return check_XL1(a, n) + check_XL1(b, n); }
+int vexpr_XL1(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_XL1(va_arg(ap, struct XL1), n);
+    bad += va_arg(ap, struct XL1).a != ((long double)((n * 7 + 1) * 0.5));
+    bad += check2_XL1(va_arg(ap, struct XL1), va_arg(ap, struct XL1), n);
+    VCOPY(ap2, ap);
+    { struct XL1 c1 = va_arg(ap2, struct XL1); bad += check_XL1(c1, n); }
+    { struct XL1 c2 = va_arg(ap, struct XL1); bad += check_XL1(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_XLA(int n, ...)
+{
+    va_list ap; struct XLA s; int bad; va_start(ap, n);
+    s = va_arg(ap, struct XLA); bad = check_XLA(s, n); va_end(ap); return bad;
+}
+int vgpr_XLA(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; struct XLA s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, struct XLA); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_XLA(s, n);
+}
+int vxmm_XLA(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; struct XLA s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, struct XLA); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_XLA(s, n);
+}
+int vmix_XLA(int n, ...)
+{
+    va_list ap; struct XLA s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, struct XLA); d = va_arg(ap, double);
+    u = va_arg(ap, struct XLA); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_XLA(s, n) + (d != 3.25) + check_XLA(u, n + 1) +
+           (l != 77);
+}
+static int check2_XLA(struct XLA a, struct XLA b, int n) { return check_XLA(a, n) + check_XLA(b, n); }
+int vexpr_XLA(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_XLA(va_arg(ap, struct XLA), n);
+    (void)va_arg(ap, struct XLA);
+    bad += check2_XLA(va_arg(ap, struct XLA), va_arg(ap, struct XLA), n);
+    VCOPY(ap2, ap);
+    { struct XLA c1 = va_arg(ap2, struct XLA); bad += check_XLA(c1, n); }
+    { struct XLA c2 = va_arg(ap, struct XLA); bad += check_XLA(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_XLN(int n, ...)
+{
+    va_list ap; struct XLN s; int bad; va_start(ap, n);
+    s = va_arg(ap, struct XLN); bad = check_XLN(s, n); va_end(ap); return bad;
+}
+int vgpr_XLN(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; struct XLN s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, struct XLN); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_XLN(s, n);
+}
+int vxmm_XLN(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; struct XLN s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, struct XLN); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_XLN(s, n);
+}
+int vmix_XLN(int n, ...)
+{
+    va_list ap; struct XLN s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, struct XLN); d = va_arg(ap, double);
+    u = va_arg(ap, struct XLN); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_XLN(s, n) + (d != 3.25) + check_XLN(u, n + 1) +
+           (l != 77);
+}
+static int check2_XLN(struct XLN a, struct XLN b, int n) { return check_XLN(a, n) + check_XLN(b, n); }
+int vexpr_XLN(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_XLN(va_arg(ap, struct XLN), n);
+    bad += va_arg(ap, struct XLN).p.x != ((long double)((n * 7 + 1) * 0.5));
+    bad += check2_XLN(va_arg(ap, struct XLN), va_arg(ap, struct XLN), n);
+    VCOPY(ap2, ap);
+    { struct XLN c1 = va_arg(ap2, struct XLN); bad += check_XLN(c1, n); }
+    { struct XLN c2 = va_arg(ap, struct XLN); bad += check_XLN(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_UXL(int n, ...)
+{
+    va_list ap; union UXL s; int bad; va_start(ap, n);
+    s = va_arg(ap, union UXL); bad = check_UXL(s, n); va_end(ap); return bad;
+}
+int vgpr_UXL(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; union UXL s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, union UXL); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_UXL(s, n);
+}
+int vxmm_UXL(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; union UXL s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, union UXL); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_UXL(s, n);
+}
+int vmix_UXL(int n, ...)
+{
+    va_list ap; union UXL s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, union UXL); d = va_arg(ap, double);
+    u = va_arg(ap, union UXL); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_UXL(s, n) + (d != 3.25) + check_UXL(u, n + 1) +
+           (l != 77);
+}
+static int check2_UXL(union UXL a, union UXL b, int n) { return check_UXL(a, n) + check_UXL(b, n); }
+int vexpr_UXL(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_UXL(va_arg(ap, union UXL), n);
+    bad += va_arg(ap, union UXL).b != ((long double)((n * 7 + 1) * 0.5));
+    bad += check2_UXL(va_arg(ap, union UXL), va_arg(ap, union UXL), n);
+    VCOPY(ap2, ap);
+    { union UXL c1 = va_arg(ap2, union UXL); bad += check_UXL(c1, n); }
+    { union UXL c2 = va_arg(ap, union UXL); bad += check_UXL(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_XL2(int n, ...)
+{
+    va_list ap; struct XL2 s; int bad; va_start(ap, n);
+    s = va_arg(ap, struct XL2); bad = check_XL2(s, n); va_end(ap); return bad;
+}
+int vgpr_XL2(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; struct XL2 s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, struct XL2); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_XL2(s, n);
+}
+int vxmm_XL2(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; struct XL2 s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, struct XL2); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_XL2(s, n);
+}
+int vmix_XL2(int n, ...)
+{
+    va_list ap; struct XL2 s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, struct XL2); d = va_arg(ap, double);
+    u = va_arg(ap, struct XL2); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_XL2(s, n) + (d != 3.25) + check_XL2(u, n + 1) +
+           (l != 77);
+}
+static int check2_XL2(struct XL2 a, struct XL2 b, int n) { return check_XL2(a, n) + check_XL2(b, n); }
+int vexpr_XL2(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_XL2(va_arg(ap, struct XL2), n);
+    bad += va_arg(ap, struct XL2).a != ((long double)((n * 7 + 1) * 0.5));
+    bad += check2_XL2(va_arg(ap, struct XL2), va_arg(ap, struct XL2), n);
+    VCOPY(ap2, ap);
+    { struct XL2 c1 = va_arg(ap2, struct XL2); bad += check_XL2(c1, n); }
+    { struct XL2 c2 = va_arg(ap, struct XL2); bad += check_XL2(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_XLI(int n, ...)
+{
+    va_list ap; struct XLI s; int bad; va_start(ap, n);
+    s = va_arg(ap, struct XLI); bad = check_XLI(s, n); va_end(ap); return bad;
+}
+int vgpr_XLI(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; struct XLI s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, struct XLI); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_XLI(s, n);
+}
+int vxmm_XLI(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; struct XLI s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, struct XLI); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_XLI(s, n);
+}
+int vmix_XLI(int n, ...)
+{
+    va_list ap; struct XLI s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, struct XLI); d = va_arg(ap, double);
+    u = va_arg(ap, struct XLI); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_XLI(s, n) + (d != 3.25) + check_XLI(u, n + 1) +
+           (l != 77);
+}
+static int check2_XLI(struct XLI a, struct XLI b, int n) { return check_XLI(a, n) + check_XLI(b, n); }
+int vexpr_XLI(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_XLI(va_arg(ap, struct XLI), n);
+    bad += va_arg(ap, struct XLI).a != ((long double)((n * 7 + 1) * 0.5));
+    bad += check2_XLI(va_arg(ap, struct XLI), va_arg(ap, struct XLI), n);
+    VCOPY(ap2, ap);
+    { struct XLI c1 = va_arg(ap2, struct XLI); bad += check_XLI(c1, n); }
+    { struct XLI c2 = va_arg(ap, struct XLI); bad += check_XLI(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_XIL(int n, ...)
+{
+    va_list ap; struct XIL s; int bad; va_start(ap, n);
+    s = va_arg(ap, struct XIL); bad = check_XIL(s, n); va_end(ap); return bad;
+}
+int vgpr_XIL(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; struct XIL s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, struct XIL); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_XIL(s, n);
+}
+int vxmm_XIL(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; struct XIL s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, struct XIL); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_XIL(s, n);
+}
+int vmix_XIL(int n, ...)
+{
+    va_list ap; struct XIL s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, struct XIL); d = va_arg(ap, double);
+    u = va_arg(ap, struct XIL); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_XIL(s, n) + (d != 3.25) + check_XIL(u, n + 1) +
+           (l != 77);
+}
+static int check2_XIL(struct XIL a, struct XIL b, int n) { return check_XIL(a, n) + check_XIL(b, n); }
+int vexpr_XIL(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_XIL(va_arg(ap, struct XIL), n);
+    bad += va_arg(ap, struct XIL).c != ((char)(n * 7 + 1));
+    bad += check2_XIL(va_arg(ap, struct XIL), va_arg(ap, struct XIL), n);
+    VCOPY(ap2, ap);
+    { struct XIL c1 = va_arg(ap2, struct XIL); bad += check_XIL(c1, n); }
+    { struct XIL c2 = va_arg(ap, struct XIL); bad += check_XIL(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_XLD(int n, ...)
+{
+    va_list ap; struct XLD s; int bad; va_start(ap, n);
+    s = va_arg(ap, struct XLD); bad = check_XLD(s, n); va_end(ap); return bad;
+}
+int vgpr_XLD(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; struct XLD s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, struct XLD); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_XLD(s, n);
+}
+int vxmm_XLD(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; struct XLD s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, struct XLD); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_XLD(s, n);
+}
+int vmix_XLD(int n, ...)
+{
+    va_list ap; struct XLD s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, struct XLD); d = va_arg(ap, double);
+    u = va_arg(ap, struct XLD); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_XLD(s, n) + (d != 3.25) + check_XLD(u, n + 1) +
+           (l != 77);
+}
+static int check2_XLD(struct XLD a, struct XLD b, int n) { return check_XLD(a, n) + check_XLD(b, n); }
+int vexpr_XLD(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_XLD(va_arg(ap, struct XLD), n);
+    bad += va_arg(ap, struct XLD).d != ((double)((n * 7 + 1) * 0.5));
+    bad += check2_XLD(va_arg(ap, struct XLD), va_arg(ap, struct XLD), n);
+    VCOPY(ap2, ap);
+    { struct XLD c1 = va_arg(ap2, struct XLD); bad += check_XLD(c1, n); }
+    { struct XLD c2 = va_arg(ap, struct XLD); bad += check_XLD(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_UXI(int n, ...)
+{
+    va_list ap; union UXI s; int bad; va_start(ap, n);
+    s = va_arg(ap, union UXI); bad = check_UXI(s, n); va_end(ap); return bad;
+}
+int vgpr_UXI(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; union UXI s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, union UXI); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_UXI(s, n);
+}
+int vxmm_UXI(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; union UXI s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, union UXI); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_UXI(s, n);
+}
+int vmix_UXI(int n, ...)
+{
+    va_list ap; union UXI s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, union UXI); d = va_arg(ap, double);
+    u = va_arg(ap, union UXI); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_UXI(s, n) + (d != 3.25) + check_UXI(u, n + 1) +
+           (l != 77);
+}
+static int check2_UXI(union UXI a, union UXI b, int n) { return check_UXI(a, n) + check_UXI(b, n); }
+int vexpr_UXI(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_UXI(va_arg(ap, union UXI), n);
+    bad += va_arg(ap, union UXI).a != ((long double)((n * 7 + 1) * 0.5));
+    bad += check2_UXI(va_arg(ap, union UXI), va_arg(ap, union UXI), n);
+    VCOPY(ap2, ap);
+    { union UXI c1 = va_arg(ap2, union UXI); bad += check_UXI(c1, n); }
+    { union UXI c2 = va_arg(ap, union UXI); bad += check_UXI(c2, n); }
+    va_end(ap); va_end(ap2); return bad;
+}
+
+int vtake_UXD(int n, ...)
+{
+    va_list ap; union UXD s; int bad; va_start(ap, n);
+    s = va_arg(ap, union UXD); bad = check_UXD(s, n); va_end(ap); return bad;
+}
+int vgpr_UXD(long a1, long a2, long a3, long a4, ...)
+{
+    va_list ap; union UXD s; long a5, t; int n, bad; va_start(ap, a4);
+    a5 = va_arg(ap, long); s = va_arg(ap, union UXD); t = va_arg(ap, long);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (a1 != 1) + (a2 != 2) + (a3 != 3) + (a4 != 4) + (a5 != 5) + (t != 99);
+    return bad + check_UXD(s, n);
+}
+int vxmm_UXD(double d1, double d2, double d3, double d4, double d5, double d6, ...)
+{
+    va_list ap; union UXD s; double d7, t; int n, bad; va_start(ap, d6);
+    d7 = va_arg(ap, double); s = va_arg(ap, union UXD); t = va_arg(ap, double);
+    n = va_arg(ap, int); va_end(ap);
+    bad = (d1 != 1.5) + (d2 != 2.5) + (d3 != 3.5) + (d4 != 4.5) + (d5 != 5.5) +
+          (d6 != 6.5) + (d7 != 7.5) + (t != 99.5);
+    return bad + check_UXD(s, n);
+}
+int vmix_UXD(int n, ...)
+{
+    va_list ap; union UXD s, u; int i, bad; double d; long l; va_start(ap, n);
+    i = va_arg(ap, int); s = va_arg(ap, union UXD); d = va_arg(ap, double);
+    u = va_arg(ap, union UXD); l = va_arg(ap, long); va_end(ap);
+    return (i != 42) + check_UXD(s, n) + (d != 3.25) + check_UXD(u, n + 1) +
+           (l != 77);
+}
+static int check2_UXD(union UXD a, union UXD b, int n) { return check_UXD(a, n) + check_UXD(b, n); }
+int vexpr_UXD(int n, ...)
+{
+    va_list ap, ap2; int bad; va_start(ap, n);
+    bad = check_UXD(va_arg(ap, union UXD), n);
+    bad += va_arg(ap, union UXD).a != ((long double)((n * 7 + 1) * 0.5));
+    bad += check2_UXD(va_arg(ap, union UXD), va_arg(ap, union UXD), n);
+    VCOPY(ap2, ap);
+    { union UXD c1 = va_arg(ap2, union UXD); bad += check_UXD(c1, n); }
+    { union UXD c2 = va_arg(ap, union UXD); bad += check_UXD(c2, n); }
     va_end(ap); va_end(ap2); return bad;
 }
 

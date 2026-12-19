@@ -126,7 +126,8 @@ Requirements:
 - Do not request a type that would have been promoted when passed through
   `...`: xcc rejects integer types narrower than `int` and rejects `float`.
 - Structs and unions may be used if xcc supports passing them by value for the
-  current ABI subset. A record containing `long double` members is rejected.
+  current ABI subset. A record containing `long double` members is read from
+  the overflow area, 16-byte aligned, like the scalar.
 
 Examples:
 

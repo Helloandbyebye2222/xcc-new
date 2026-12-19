@@ -1,8 +1,7 @@
 /* expect: 0 */
 /* Float/double records by value in the supported expression forms: member of
  * a call, assignment, nested call, function pointer, copy, array, and
- * recursion.  Not implemented: a struct-valued ?: (xcc hits an internal
- * assertion for integer-only structs too, so it is not specific to floats). */
+ * recursion.  Struct-valued ?: is covered by struct_conditional_value.c. */
 struct P { float x, y; };
 struct M { double d; long l; };
 struct Q { double a, b; };

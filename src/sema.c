@@ -834,24 +834,6 @@ static void sema_brace_init(Node *decl)
     check_flat_init_type(decl->ty, &flat->body, decl->loc, decl);
 }
 
-/* long double members are class X87 (psABI 3.2.3): MEMORY for arguments and
- * %st0/sret for returns.  Not implemented: records containing them. */
-static int type_record_contains_long_double(Type *ty)
-{
-    ty = type_unqualified(ty);
-    if (type_is_floating(ty))
-        return type_size(ty) > 8;
-    if (type_is_array(ty))
-        return type_record_contains_long_double(type_array_elem(ty));
-    if (!type_is_record(ty) || !type_struct_is_complete(ty))
-        return 0;
-    for (int i = 0; i < ty->nmembers; i++) {
-        if (type_record_contains_long_double(ty->members[i].ty))
-            return 1;
-    }
-    return 0;
-}
-
 static void sema_finish_function_types(Function *fn)
 {
     fn->ret_ty = typedef_resolve_type(fn->ret_ty, fn->loc);
@@ -860,10 +842,6 @@ static void sema_finish_function_types(Function *fn)
         diag_error_at(fn->loc,
                       "return type '%s' is incomplete",
                       type_name(fn->ret_ty));
-    else if (type_is_record(fn->ret_ty) &&
-             type_record_contains_long_double(fn->ret_ty))
-        diag_error_at(fn->loc,
-                      "returning a struct or union containing long double members is not supported");
 
     for (Param *p = fn->params; p; p = p->next) {
         Type *declared_ty;
@@ -892,10 +870,6 @@ static void sema_finish_function_types(Function *fn)
             diag_error_at(fn->loc,
                           "parameter type '%s' is incomplete",
                           type_name(declared_ty));
-        } else if (type_is_record(declared_ty) &&
-                   type_record_contains_long_double(declared_ty)) {
-            diag_error_at(fn->loc,
-                          "passing a struct or union containing long double members by value is not supported");
         }
 
         for (Param *prev = fn->params; prev != p; prev = prev->next) {

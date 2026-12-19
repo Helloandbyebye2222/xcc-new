@@ -41,6 +41,19 @@ TYPES = {
              [("p.x", "float"), ("p.y", "float"), ("q.z", "float"), ("q.w", "int")]),
     "BF":  ("struct BF { float a; int b : 5; }", [("a", "float"), ("b", "bit5")]),
     "DA2": ("struct DA2 { double v[2]; }", [("v[0]", "double"), ("v[1]", "double")]),
+    # long double members are class X87: always passed in memory (16-byte
+    # aligned); a record that is exactly one long double returns in %st0,
+    # every other one through sret.
+    "XL1": ("struct XL1 { long double a; }", [("a", "long double")]),
+    "XLA": ("struct XLA { long double v[1]; }", [("v[0]", "long double")]),
+    "XLN": ("struct XLN { struct { long double x; } p; }", [("p.x", "long double")]),
+    "UXL": ("union UXL { long double a; long double b; }", [("b", "long double")]),
+    "XL2": ("struct XL2 { long double a, b; }", [("a", "long double"), ("b", "long double")]),
+    "XLI": ("struct XLI { long double a; int b; }", [("a", "long double"), ("b", "int")]),
+    "XIL": ("struct XIL { char c; long double a; }", [("c", "char"), ("a", "long double")]),
+    "XLD": ("struct XLD { double d; long double a; }", [("d", "double"), ("a", "long double")]),
+    "UXI": ("union UXI { long double a; int b; }", [("a", "long double")]),
+    "UXD": ("union UXD { long double a; double b; }", [("a", "long double")]),
 }
 
 def tag(name):
@@ -50,7 +63,7 @@ def tag(name):
 def val(ct, j):
     if ct == "bit5":
         return "((n + %d) & 15)" % j
-    if ct in ("float", "double"):
+    if ct in ("float", "double", "long double"):
         return "(%s)((n * 7 + %d) * 0.5)" % (ct, j + 1)
     return "(%s)(n * 7 + %d)" % (ct, j + 1)
 

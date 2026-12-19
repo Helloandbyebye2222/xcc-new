@@ -22,6 +22,16 @@ union UFD { float a; double b; };
 struct NEST { struct { float x, y; } p; struct { float z; int w; } q; };
 struct BF { float a; int b : 5; };
 struct DA2 { double v[2]; };
+struct XL1 { long double a; };
+struct XLA { long double v[1]; };
+struct XLN { struct { long double x; } p; };
+union UXL { long double a; long double b; };
+struct XL2 { long double a, b; };
+struct XLI { long double a; int b; };
+struct XIL { char c; long double a; };
+struct XLD { double d; long double a; };
+union UXI { long double a; int b; };
+union UXD { long double a; double b; };
 
 static struct F1 fill_F1(int n)
 {
@@ -396,6 +406,164 @@ static int check_DA2(struct DA2 s, int n)
     return bad;
 }
 
+static struct XL1 fill_XL1(int n)
+{
+    struct XL1 s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XL1(struct XL1 s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XLA fill_XLA(int n)
+{
+    struct XLA s;
+    memset(&s, 0, sizeof s);
+    s.v[0] = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XLA(struct XLA s, int n)
+{
+    int bad = 0;
+    bad += s.v[0] != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XLN fill_XLN(int n)
+{
+    struct XLN s;
+    memset(&s, 0, sizeof s);
+    s.p.x = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_XLN(struct XLN s, int n)
+{
+    int bad = 0;
+    bad += s.p.x != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static union UXL fill_UXL(int n)
+{
+    union UXL s;
+    memset(&s, 0, sizeof s);
+    s.b = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXL(union UXL s, int n)
+{
+    int bad = 0;
+    bad += s.b != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static struct XL2 fill_XL2(int n)
+{
+    struct XL2 s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    s.b = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XL2(struct XL2 s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    bad += s.b != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static struct XLI fill_XLI(int n)
+{
+    struct XLI s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    s.b = (int)(n * 7 + 2);
+    return s;
+}
+
+static int check_XLI(struct XLI s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    bad += s.b != (int)(n * 7 + 2);
+    return bad;
+}
+
+static struct XIL fill_XIL(int n)
+{
+    struct XIL s;
+    memset(&s, 0, sizeof s);
+    s.c = (char)(n * 7 + 1);
+    s.a = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XIL(struct XIL s, int n)
+{
+    int bad = 0;
+    bad += s.c != (char)(n * 7 + 1);
+    bad += s.a != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static struct XLD fill_XLD(int n)
+{
+    struct XLD s;
+    memset(&s, 0, sizeof s);
+    s.d = (double)((n * 7 + 1) * 0.5);
+    s.a = (long double)((n * 7 + 2) * 0.5);
+    return s;
+}
+
+static int check_XLD(struct XLD s, int n)
+{
+    int bad = 0;
+    bad += s.d != (double)((n * 7 + 1) * 0.5);
+    bad += s.a != (long double)((n * 7 + 2) * 0.5);
+    return bad;
+}
+
+static union UXI fill_UXI(int n)
+{
+    union UXI s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXI(union UXI s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
+static union UXD fill_UXD(int n)
+{
+    union UXD s;
+    memset(&s, 0, sizeof s);
+    s.a = (long double)((n * 7 + 1) * 0.5);
+    return s;
+}
+
+static int check_UXD(union UXD s, int n)
+{
+    int bad = 0;
+    bad += s.a != (long double)((n * 7 + 1) * 0.5);
+    return bad;
+}
+
 struct F1 ret_F1(int n);
 int take_F1(struct F1 s, int n);
 int take_gpr5_F1(long a1, long a2, long a3, long a4, long a5, struct F1 s, long t, int n);
@@ -521,6 +689,66 @@ int take_DA2(struct DA2 s, int n);
 int take_gpr5_DA2(long a1, long a2, long a3, long a4, long a5, struct DA2 s, long t, int n);
 int take_xmm7_DA2(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct DA2 s, double t, int n);
 int take_mix_DA2(struct DA2 s, int i, struct DA2 u, double d, int n);
+
+struct XL1 ret_XL1(int n);
+int take_XL1(struct XL1 s, int n);
+int take_gpr5_XL1(long a1, long a2, long a3, long a4, long a5, struct XL1 s, long t, int n);
+int take_xmm7_XL1(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct XL1 s, double t, int n);
+int take_mix_XL1(struct XL1 s, int i, struct XL1 u, double d, int n);
+
+struct XLA ret_XLA(int n);
+int take_XLA(struct XLA s, int n);
+int take_gpr5_XLA(long a1, long a2, long a3, long a4, long a5, struct XLA s, long t, int n);
+int take_xmm7_XLA(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct XLA s, double t, int n);
+int take_mix_XLA(struct XLA s, int i, struct XLA u, double d, int n);
+
+struct XLN ret_XLN(int n);
+int take_XLN(struct XLN s, int n);
+int take_gpr5_XLN(long a1, long a2, long a3, long a4, long a5, struct XLN s, long t, int n);
+int take_xmm7_XLN(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct XLN s, double t, int n);
+int take_mix_XLN(struct XLN s, int i, struct XLN u, double d, int n);
+
+union UXL ret_UXL(int n);
+int take_UXL(union UXL s, int n);
+int take_gpr5_UXL(long a1, long a2, long a3, long a4, long a5, union UXL s, long t, int n);
+int take_xmm7_UXL(double d1, double d2, double d3, double d4, double d5, double d6, double d7, union UXL s, double t, int n);
+int take_mix_UXL(union UXL s, int i, union UXL u, double d, int n);
+
+struct XL2 ret_XL2(int n);
+int take_XL2(struct XL2 s, int n);
+int take_gpr5_XL2(long a1, long a2, long a3, long a4, long a5, struct XL2 s, long t, int n);
+int take_xmm7_XL2(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct XL2 s, double t, int n);
+int take_mix_XL2(struct XL2 s, int i, struct XL2 u, double d, int n);
+
+struct XLI ret_XLI(int n);
+int take_XLI(struct XLI s, int n);
+int take_gpr5_XLI(long a1, long a2, long a3, long a4, long a5, struct XLI s, long t, int n);
+int take_xmm7_XLI(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct XLI s, double t, int n);
+int take_mix_XLI(struct XLI s, int i, struct XLI u, double d, int n);
+
+struct XIL ret_XIL(int n);
+int take_XIL(struct XIL s, int n);
+int take_gpr5_XIL(long a1, long a2, long a3, long a4, long a5, struct XIL s, long t, int n);
+int take_xmm7_XIL(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct XIL s, double t, int n);
+int take_mix_XIL(struct XIL s, int i, struct XIL u, double d, int n);
+
+struct XLD ret_XLD(int n);
+int take_XLD(struct XLD s, int n);
+int take_gpr5_XLD(long a1, long a2, long a3, long a4, long a5, struct XLD s, long t, int n);
+int take_xmm7_XLD(double d1, double d2, double d3, double d4, double d5, double d6, double d7, struct XLD s, double t, int n);
+int take_mix_XLD(struct XLD s, int i, struct XLD u, double d, int n);
+
+union UXI ret_UXI(int n);
+int take_UXI(union UXI s, int n);
+int take_gpr5_UXI(long a1, long a2, long a3, long a4, long a5, union UXI s, long t, int n);
+int take_xmm7_UXI(double d1, double d2, double d3, double d4, double d5, double d6, double d7, union UXI s, double t, int n);
+int take_mix_UXI(union UXI s, int i, union UXI u, double d, int n);
+
+union UXD ret_UXD(int n);
+int take_UXD(union UXD s, int n);
+int take_gpr5_UXD(long a1, long a2, long a3, long a4, long a5, union UXD s, long t, int n);
+int take_xmm7_UXD(double d1, double d2, double d3, double d4, double d5, double d6, double d7, union UXD s, double t, int n);
+int take_mix_UXD(union UXD s, int i, union UXD u, double d, int n);
 
 int main(void)
 {
@@ -650,6 +878,66 @@ int main(void)
     bad += take_gpr5_DA2(1, 2, 3, 4, 5, fill_DA2(5), 99, 5);
     bad += take_xmm7_DA2(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_DA2(6), 99.5, 6);
     bad += take_mix_DA2(fill_DA2(7), 42, fill_DA2(8), 3.25, 7);
+
+    { struct XL1 v = ret_XL1(3); bad += check_XL1(v, 3); }
+    bad += take_XL1(fill_XL1(4), 4);
+    bad += take_gpr5_XL1(1, 2, 3, 4, 5, fill_XL1(5), 99, 5);
+    bad += take_xmm7_XL1(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XL1(6), 99.5, 6);
+    bad += take_mix_XL1(fill_XL1(7), 42, fill_XL1(8), 3.25, 7);
+
+    { struct XLA v = ret_XLA(3); bad += check_XLA(v, 3); }
+    bad += take_XLA(fill_XLA(4), 4);
+    bad += take_gpr5_XLA(1, 2, 3, 4, 5, fill_XLA(5), 99, 5);
+    bad += take_xmm7_XLA(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLA(6), 99.5, 6);
+    bad += take_mix_XLA(fill_XLA(7), 42, fill_XLA(8), 3.25, 7);
+
+    { struct XLN v = ret_XLN(3); bad += check_XLN(v, 3); }
+    bad += take_XLN(fill_XLN(4), 4);
+    bad += take_gpr5_XLN(1, 2, 3, 4, 5, fill_XLN(5), 99, 5);
+    bad += take_xmm7_XLN(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLN(6), 99.5, 6);
+    bad += take_mix_XLN(fill_XLN(7), 42, fill_XLN(8), 3.25, 7);
+
+    { union UXL v = ret_UXL(3); bad += check_UXL(v, 3); }
+    bad += take_UXL(fill_UXL(4), 4);
+    bad += take_gpr5_UXL(1, 2, 3, 4, 5, fill_UXL(5), 99, 5);
+    bad += take_xmm7_UXL(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_UXL(6), 99.5, 6);
+    bad += take_mix_UXL(fill_UXL(7), 42, fill_UXL(8), 3.25, 7);
+
+    { struct XL2 v = ret_XL2(3); bad += check_XL2(v, 3); }
+    bad += take_XL2(fill_XL2(4), 4);
+    bad += take_gpr5_XL2(1, 2, 3, 4, 5, fill_XL2(5), 99, 5);
+    bad += take_xmm7_XL2(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XL2(6), 99.5, 6);
+    bad += take_mix_XL2(fill_XL2(7), 42, fill_XL2(8), 3.25, 7);
+
+    { struct XLI v = ret_XLI(3); bad += check_XLI(v, 3); }
+    bad += take_XLI(fill_XLI(4), 4);
+    bad += take_gpr5_XLI(1, 2, 3, 4, 5, fill_XLI(5), 99, 5);
+    bad += take_xmm7_XLI(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLI(6), 99.5, 6);
+    bad += take_mix_XLI(fill_XLI(7), 42, fill_XLI(8), 3.25, 7);
+
+    { struct XIL v = ret_XIL(3); bad += check_XIL(v, 3); }
+    bad += take_XIL(fill_XIL(4), 4);
+    bad += take_gpr5_XIL(1, 2, 3, 4, 5, fill_XIL(5), 99, 5);
+    bad += take_xmm7_XIL(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XIL(6), 99.5, 6);
+    bad += take_mix_XIL(fill_XIL(7), 42, fill_XIL(8), 3.25, 7);
+
+    { struct XLD v = ret_XLD(3); bad += check_XLD(v, 3); }
+    bad += take_XLD(fill_XLD(4), 4);
+    bad += take_gpr5_XLD(1, 2, 3, 4, 5, fill_XLD(5), 99, 5);
+    bad += take_xmm7_XLD(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_XLD(6), 99.5, 6);
+    bad += take_mix_XLD(fill_XLD(7), 42, fill_XLD(8), 3.25, 7);
+
+    { union UXI v = ret_UXI(3); bad += check_UXI(v, 3); }
+    bad += take_UXI(fill_UXI(4), 4);
+    bad += take_gpr5_UXI(1, 2, 3, 4, 5, fill_UXI(5), 99, 5);
+    bad += take_xmm7_UXI(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_UXI(6), 99.5, 6);
+    bad += take_mix_UXI(fill_UXI(7), 42, fill_UXI(8), 3.25, 7);
+
+    { union UXD v = ret_UXD(3); bad += check_UXD(v, 3); }
+    bad += take_UXD(fill_UXD(4), 4);
+    bad += take_gpr5_UXD(1, 2, 3, 4, 5, fill_UXD(5), 99, 5);
+    bad += take_xmm7_UXD(1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, fill_UXD(6), 99.5, 6);
+    bad += take_mix_UXD(fill_UXD(7), 42, fill_UXD(8), 3.25, 7);
 
     return bad != 0;
 }

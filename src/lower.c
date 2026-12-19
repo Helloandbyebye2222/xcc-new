@@ -1362,6 +1362,7 @@ static void lower_binop(LowerCtx *c, int dst, BinOp op, Node *lhs, Node *rhs,
 
 #define CALL_DEST_NONE INT_MIN
 #define CALL_SRET_FORWARD (INT_MIN + 1)
+#define CALL_X87_FORWARD (INT_MIN + 2)   /* return f(); of a %st0 record */
 
 static int lower_addr_off(LowerCtx *c, int offset)
 {
@@ -1946,6 +1947,8 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
             call_reg = lower_call_callee(c, n->callee);
         if (!abi_type_is_record_pass(ret_ty) && !type_is_void(ret_ty))
             call_result = fresh_type(c, ret_ty);
+        else if (ret_plan.kind == ABI_RET_X87)
+            call_result = fresh_type(c, type_long_double());
         emit(c, (Instr){
             .op = LIR_CALL,
             .dst = call_result,
@@ -1973,6 +1976,25 @@ static int lower_call_ex(LowerCtx *c, Node *n, int result_off)
             if (dest == CALL_DEST_NONE)
                 dest = c->fn->abi_call_scratch;
             return lower_addr_off(c, dest);
+        }
+        if (ret_plan.kind == ABI_RET_X87) {
+            /* The call emitter pops %st0 into call_result's slot even when
+             * nobody wants the value, so the x87 stack stays balanced. */
+            if (result_off == CALL_X87_FORWARD)
+                emit(c, (Instr){
+                    .op = LIR_FRET, .dst = LIR_NO_VREG,
+                    .a = lir_vreg(call_result), .fpw = LIR_FP_F80,
+                });
+            else if (result_off != CALL_DEST_NONE)
+                emit(c, (Instr){
+                    .op = LIR_STORE,
+                    .a = lir_mem(LIR_FP, result_off),
+                    .b = lir_vreg(call_result),
+                    .w = LIR_W8,
+                    .fpw = LIR_FP_F80,
+                    .aux = 16,
+                });
+            return fresh(c);
         }
         if (result_off != CALL_DEST_NONE) {
             AbiRecordPlan rec_plan;
@@ -2002,6 +2024,8 @@ static void lower_return_record(LowerCtx *c, Node *n, Type *ret_ty)
     if (n->kind == ND_CALL && !is_builtin_va_arg(n)) {
         if (rp.kind == ABI_RET_SRET)
             (void)lower_call_ex(c, n, CALL_SRET_FORWARD);
+        else if (rp.kind == ABI_RET_X87)
+            (void)lower_call_ex(c, n, CALL_X87_FORWARD);
         else
             (void)lower_call_ex(c, n, CALL_DEST_NONE);
         emit(c, (Instr){ .op = LIR_JMP, .label = c->ret_label });
@@ -2030,6 +2054,21 @@ static void lower_return_record(LowerCtx *c, Node *n, Type *ret_ty)
             .dst = LIR_NO_VREG,
             .a = lir_vreg(dst),
             .b = lir_phys(PHYS_RAX),
+        });
+        emit(c, (Instr){ .op = LIR_JMP, .label = c->ret_label });
+        return;
+    }
+
+    if (rp.kind == ABI_RET_X87) {
+        /* The record is one long double at offset 0; return it like the
+         * scalar (fldt into %st0). */
+        int v;
+
+        addr = lower_object_addr(c, n);
+        v = lower_va_load_value(c, type_long_double(), addr);
+        emit(c, (Instr){
+            .op = LIR_FRET, .dst = LIR_NO_VREG,
+            .a = lir_vreg(v), .fpw = LIR_FP_F80,
         });
         emit(c, (Instr){ .op = LIR_JMP, .label = c->ret_label });
         return;

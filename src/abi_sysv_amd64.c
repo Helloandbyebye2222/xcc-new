@@ -145,8 +145,8 @@ int abi_record_fits(const AbiRecordPlan *plan, int gpr_used, int sse_used)
 }
 
 /* The size-based plans are thin views of the classifier.  Records that
- * contain float members never reach them yet (sema rejects those), so the
- * result matches the old size-only rule; non-records keep the old rule. */
+ * contain long double members are MEMORY (ABI_ARG_STACK); scalars keep the
+ * old size-only rule. */
 void abi_arg_plan(Type *ty, AbiArgPlan *out)
 {
     AbiRecordPlan rp;
