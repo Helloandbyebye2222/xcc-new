@@ -350,6 +350,7 @@ struct Enumerator {
     Node *value;
     SourceLoc loc;
     Enumerator *next;
+    Enumerator *last;   /* list head only: current tail, for O(1) append */
 };
 
 extern TypedefDecl *g_typedef_decls;

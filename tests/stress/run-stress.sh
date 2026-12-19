@@ -23,13 +23,13 @@ trap 'rm -rf "$TMP"' EXIT
 STATUS="
 struct_members:fail
 locals:fail
-typedefs:fail
-enums:fail
+typedefs:pass
+enums:pass
 filescope:fail
 struct_nest:fail
 block_nest:fail
-struct_tags:fail
-enum_tags:fail
+struct_tags:pass
+enum_tags:pass
 "
 
 if [ "$#" -gt 0 ]; then

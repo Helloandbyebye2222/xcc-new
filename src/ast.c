@@ -783,19 +783,17 @@ Enumerator *enumerator_new(char *name, Node *value, SourceLoc loc)
     e->value = value;
     e->loc = loc;
     e->next = NULL;
+    e->last = e;
     return e;
 }
 
+/* The head caches the tail so building an N-enumerator list is linear. */
 Enumerator *enumerator_append(Enumerator *list, Enumerator *e)
 {
-    Enumerator *tail;
-
     if (!list)
         return e;
-    tail = list;
-    while (tail->next)
-        tail = tail->next;
-    tail->next = e;
+    list->last->next = e;
+    list->last = e->last;
     return list;
 }
 

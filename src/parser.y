@@ -466,13 +466,7 @@ enum_tag:
 enumerator_list:
     enumerator
   | enumerator_list ',' enumerator
-        {
-            Enumerator *tail = $1;
-            while (tail->next)
-                tail = tail->next;
-            tail->next = $3;
-            $$ = $1;
-        }
+        { $$ = enumerator_append($1, $3); }
   ;
 
 enumerator:
