@@ -16,6 +16,7 @@ typedef enum {
     ABI_RET_GPR,       /* 1–8 bytes in RAX                             */
     ABI_RET_GPR_PAIR,  /* 9–16 bytes in RAX + RDX                      */
     ABI_RET_SRET,      /* >16 bytes via hidden pointer in RDI          */
+    ABI_RET_X87,       /* record that is exactly one long double: %st0 */
 } AbiRetKind;
 
 typedef struct {
@@ -67,6 +68,10 @@ int abi_record_fits(const AbiRecordPlan *plan, int gpr_used, int sse_used);
 void abi_arg_plan(Type *ty, AbiArgPlan *out);
 void abi_ret_plan(Type *ty, AbiRetPlan *out);
 int abi_stack_arg_bytes(int size);
+/* Alignment of a stack-passed argument: 16 when the type needs it (long
+ * double and records containing one), else 8.  Every stack-layout site
+ * (sema params, call lowering, va_arg) must use this one rule. */
+int abi_stack_arg_align(Type *ty);
 int abi_arg_fits_gprs(const AbiArgPlan *plan, int used, int available);
 
 #endif /* XCC_ABI_SYSV_AMD64_H */

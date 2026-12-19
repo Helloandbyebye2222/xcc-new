@@ -53,6 +53,29 @@ static Type *bits(Type *first, int width)
     return t;
 }
 
+/* Return kind and stack alignment of a record (A5). */
+static void expect_ret(const char *name, Type *ty, AbiRetKind want)
+{
+    AbiRetPlan p;
+
+    abi_ret_plan(ty, &p);
+    checks++;
+    if (p.kind != want) {
+        printf("FAIL ret %s: got %d want %d\n", name, (int)p.kind, (int)want);
+        failures++;
+    }
+}
+
+static void expect_align(const char *name, Type *ty, int want)
+{
+    checks++;
+    if (abi_stack_arg_align(ty) != want) {
+        printf("FAIL align %s: got %d want %d\n", name,
+               abi_stack_arg_align(ty), want);
+        failures++;
+    }
+}
+
 /* expect: 'M' memory, or 1-2 chars of 'I'/'S' per eightbyte */
 static void expect(const char *name, Type *ty, const char *want)
 {
@@ -107,6 +130,27 @@ int main(void)
     expect("{long,long,long}", st(3, l, l, l, 0), "M");
     expect("{long,long}", st(2, l, l, 0, 0), "II");
     expect("{char}", st(1, c, 0, 0, 0), "I");
+
+    /* X87 return (%st0) versus sret, and stack argument alignment */
+    {
+        Type *ld1 = type_array(ld, 1);
+
+        expect_ret("{ld}", st(1, ld, 0, 0, 0), ABI_RET_X87);
+        expect_ret("{{ld}}", st(1, st(1, ld, 0, 0, 0), 0, 0, 0), ABI_RET_X87);
+        expect_ret("{ld[1]}", st(1, ld1, 0, 0, 0), ABI_RET_X87);
+        expect_ret("union{ld,ld}", un(ld, ld), ABI_RET_X87);
+        expect_ret("{ld,ld}", st(2, ld, ld, 0, 0), ABI_RET_SRET);
+        expect_ret("{ld,int}", st(2, ld, i, 0, 0), ABI_RET_SRET);
+        expect_ret("{int,ld}", st(2, i, ld, 0, 0), ABI_RET_SRET);
+        expect_ret("union{ld,double}", un(ld, d), ABI_RET_SRET);
+        expect_ret("union{ld,int}", un(ld, i), ABI_RET_SRET);
+        expect_ret("{long,long,long}", st(3, l, l, l, 0), ABI_RET_SRET);
+        expect_ret("{double}", st(1, d, 0, 0, 0), ABI_RET_GPR);
+        expect_align("long double", ld, 16);
+        expect_align("{ld,int}", st(2, ld, i, 0, 0), 16);
+        expect_align("{long,long,long}", st(3, l, l, l, 0), 8);
+        expect_align("int", i, 8);
+    }
 
     /* byte counts and register counts */
     abi_classify_record(st(3, f, f, f, 0), &p);

@@ -1719,11 +1719,11 @@ static int lower_builtin_va_arg(LowerCtx *c, Node *n)
     int addr = fresh(c);
 
     if (type_same(type_unqualified(ty), type_long_double()))
-        return lower_va_load_value(c, ty, lower_va_stack_addr(c, ap, 16, 16));
+        return lower_va_load_value(c, ty, lower_va_stack_addr(c, ap, abi_stack_arg_align(ty), 16));
     if (is_record) {
         abi_classify_record(ty, &record_plan);
         if (record_plan.memory)
-            return lower_va_stack_addr(c, ap, 8,
+            return lower_va_stack_addr(c, ap, abi_stack_arg_align(ty),
                                        abi_stack_arg_bytes(record_plan.size));
         if (record_plan.nsse > 0)
             return lower_va_arg_sse_record(c, n, ap, &record_plan);
@@ -1741,7 +1741,7 @@ static int lower_builtin_va_arg(LowerCtx *c, Node *n)
         .w = LIR_W4, .sgn = LIR_SGN_U, .cc = CC_LE, .label = from_reg,
     });
 
-    stack_addr = lower_va_stack_addr(c, ap, 8,
+    stack_addr = lower_va_stack_addr(c, ap, abi_stack_arg_align(ty),
                                      is_record ? abi_stack_arg_bytes(type_size(ty)) : 8);
     stack_exit = c->current;
     emit(c, (Instr){ .op = LIR_JMP, .label = merge });

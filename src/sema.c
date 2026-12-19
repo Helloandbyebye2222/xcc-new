@@ -2355,6 +2355,8 @@ static void sema_function(Function *fn)
 
             abi_classify_record(pty, &rp);
             if (!abi_record_fits(&rp, gpr_slot, sse_slot)) {
+                stack_off = (stack_off + abi_stack_arg_align(pty) - 1) &
+                            -abi_stack_arg_align(pty);
                 p->offset = 16 + stack_off;
                 p->abi_stack_bytes = abi_stack_arg_bytes(rp.size);
                 stack_off += p->abi_stack_bytes;
@@ -2368,7 +2370,8 @@ static void sema_function(Function *fn)
                 }
             }
         } else if (type_same(type_unqualified(pty), type_long_double())) {
-            stack_off = (stack_off + 15) & -16;
+            stack_off = (stack_off + abi_stack_arg_align(pty) - 1) &
+                            -abi_stack_arg_align(pty);
             p->offset = 16 + stack_off;
             p->abi_stack_bytes = 16;
             stack_off += 16;

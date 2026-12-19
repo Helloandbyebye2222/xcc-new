@@ -167,6 +167,51 @@ void abi_arg_plan(Type *ty, AbiArgPlan *out)
     out->ngpr = rp.memory ? 0 : rp.neb;
 }
 
+/* A record returns in %st0 when its whole content is one long double at
+ * offset 0 (psABI 3.2.3: a lone X87 eightbyte pair).  Flatten the record: any
+ * other scalar, a bit-field, or a long double at another offset disqualifies
+ * it.  A union of long doubles qualifies because every member sits at 0. */
+static int abi_x87_walk(Type *ty, int base, int *count)
+{
+    ty = type_unqualified(ty);
+    if (type_is_floating(ty)) {
+        if (type_size(ty) <= 8 || base != 0)
+            return 0;
+        (*count)++;
+        return 1;
+    }
+    if (type_is_array(ty)) {
+        Type *elem = type_array_elem(ty);
+
+        for (int i = 0; i < type_array_count(ty); i++)
+            if (!abi_x87_walk(elem, base + i * type_size(elem), count))
+                return 0;
+        return 1;
+    }
+    if (type_is_record(ty)) {
+        for (int i = 0; i < ty->nmembers; i++) {
+            Member *m = &ty->members[i];
+
+            if (m->is_bitfield) {
+                if (m->bit_width == 0)
+                    continue;
+                return 0;
+            }
+            if (!abi_x87_walk(m->ty, base + m->offset, count))
+                return 0;
+        }
+        return 1;
+    }
+    return type_size(ty) == 0;
+}
+
+static int abi_record_is_x87_return(Type *ty)
+{
+    int count = 0;
+
+    return abi_x87_walk(ty, 0, &count) && count > 0;
+}
+
 void abi_ret_plan(Type *ty, AbiRetPlan *out)
 {
     AbiRecordPlan rp;
@@ -181,6 +226,10 @@ void abi_ret_plan(Type *ty, AbiRetPlan *out)
     }
     abi_classify_record(ty, &rp);
     out->size = rp.size;
+    if (rp.memory && abi_record_is_x87_return(ty)) {
+        out->kind = ABI_RET_X87;
+        return;
+    }
     out->kind = rp.memory ? ABI_RET_SRET
               : rp.neb == 2 ? ABI_RET_GPR_PAIR : ABI_RET_GPR;
 }
@@ -188,6 +237,11 @@ void abi_ret_plan(Type *ty, AbiRetPlan *out)
 int abi_stack_arg_bytes(int size)
 {
     return align_up(size, 8);
+}
+
+int abi_stack_arg_align(Type *ty)
+{
+    return type_align(ty) >= 16 ? 16 : 8;
 }
 
 int abi_arg_fits_gprs(const AbiArgPlan *plan, int used, int available)
