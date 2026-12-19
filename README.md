@@ -106,7 +106,11 @@ use stack arguments and sret returns. Tested in both directions against GCC
 (`tests/abi/float_struct_*`). The same classification applies to records in
 the variable part of a call and to `va_arg`: a record needs all of its GPR and
 XMM slots or it is read from the overflow area whole (`tests/abi/float_vararg_*`).
-Not implemented: records containing `long double`.
+`-fabi-compat=current` (default) follows the current psABI;
+`-fabi-compat=gcc-4.3` is accepted and reserved for the pre-4.4 GCC union
+quirk, with the `abi-compat` warning to report where it applies.
+Not implemented: records containing `long double`; the `gcc-4.3` mode has no
+effect yet.
 
 ### setjmp / longjmp
 

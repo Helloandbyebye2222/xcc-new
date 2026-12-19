@@ -6,6 +6,7 @@
  * sret pointer. abi_classify_record is the per-eightbyte classifier; the
  * older size-based plans remain until callers migrate. */
 #include "abi_sysv_amd64.h"
+#include <string.h>
 
 static int align_up(int n, int align)
 {
@@ -76,6 +77,31 @@ static int abi_classify_walk(Type *ty, int base, AbiClass cls[2])
         abi_class_range(cls, base, base + type_size(ty) - 1,
                         ABI_CLASS_INTEGER);
     return 1;
+}
+
+/* Compat mode is process-wide because the driver sets it once before any
+ * translation unit is compiled; it is not consulted outside the classifier. */
+static AbiCompat abi_compat_mode = ABI_COMPAT_CURRENT;
+
+int abi_compat_parse(const char *name, AbiCompat *out)
+{
+    if (strcmp(name, "current") == 0)
+        *out = ABI_COMPAT_CURRENT;
+    else if (strcmp(name, "gcc-4.3") == 0)
+        *out = ABI_COMPAT_GCC_4_3;
+    else
+        return 0;
+    return 1;
+}
+
+void abi_compat_set(AbiCompat mode)
+{
+    abi_compat_mode = mode;
+}
+
+AbiCompat abi_compat_get(void)
+{
+    return abi_compat_mode;
 }
 
 void abi_classify_record(Type *ty, AbiRecordPlan *out)

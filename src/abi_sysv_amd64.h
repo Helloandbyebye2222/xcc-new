@@ -47,6 +47,20 @@ typedef struct {
     int ngpr, nsse;    /* registers consumed                               */
 } AbiRecordPlan;
 
+/* ABI compatibility mode (-fabi-compat=).  The default follows the current
+ * psABI.  ABI_COMPAT_GCC_4_3 is reserved for the pre-4.4 GCC treatment of
+ * unions that mix long double with a non-x87 member; the mode is parsed and
+ * stored here, and only abi_classify_record may consult it. */
+typedef enum {
+    ABI_COMPAT_CURRENT,
+    ABI_COMPAT_GCC_4_3
+} AbiCompat;
+
+/* Returns 1 and sets *out for "current" or "gcc-4.3"; 0 for anything else. */
+int abi_compat_parse(const char *name, AbiCompat *out);
+void abi_compat_set(AbiCompat mode);
+AbiCompat abi_compat_get(void);
+
 int abi_type_is_record_pass(Type *ty);
 void abi_classify_record(Type *ty, AbiRecordPlan *out);
 int abi_record_fits(const AbiRecordPlan *plan, int gpr_used, int sse_used);

@@ -238,6 +238,26 @@ else
     fail=$((fail + 1))
 fi
 
+# -fabi-compat= accepts the known modes and rejects anything else.
+for mode in current gcc-4.3; do
+    if $XCC -S -fabi-compat=$mode "$DIR/ret_const.c" -o "$TMP/out.s" 2> "$TMP/err"; then
+        echo "ok   cli-abi-compat-$mode"
+        pass=$((pass + 1))
+    else
+        echo "FAIL cli-abi-compat-$mode: expected success"
+        sed 's/^/      /' "$TMP/err"
+        fail=$((fail + 1))
+    fi
+done
+if ! $XCC -S -fabi-compat=gcc-9 "$DIR/ret_const.c" -o "$TMP/out.s" 2> "$TMP/err" &&
+   grep -q "unknown ABI compatibility mode 'gcc-9'" "$TMP/err"; then
+    echo "ok   cli-abi-compat-unknown"
+    pass=$((pass + 1))
+else
+    echo "FAIL cli-abi-compat-unknown: expected unknown-mode diagnostic"
+    fail=$((fail + 1))
+fi
+
 # Every generated object should opt out of an executable process stack.
 if $XCC -S "$DIR/ret_const.c" -o "$TMP/out.s" 2> "$TMP/err" &&
    grep -q '^  \.section \.note\.GNU-stack,"",@progbits$' "$TMP/out.s"; then

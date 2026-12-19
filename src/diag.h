@@ -22,6 +22,7 @@ typedef enum {
     W_IMPLICIT_VOID_POINTER,
     W_SELF_REFERENTIAL_INITIALIZER,
     W_PRAGMAS,
+    W_ABI_COMPAT,
     W_COUNT
 } DiagWarnId;
 
