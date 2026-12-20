@@ -285,13 +285,18 @@ static int align_up(int off, int align)
     return (off + align - 1) & ~(align - 1);
 }
 
+/* Struct layout for x86-64 System V (psABI 3.1.2). Offsets are tracked as a
+ * bit position so a bit-field packs right after the previous member, moving
+ * to the next 4-byte boundary only when it would straddle one. A following
+ * ordinary member starts at the next byte after the last used bit. Each
+ * bit-field is still addressed as the aligned 4-byte unit that holds it
+ * (offset, bit_offset 0..31), which is what lowering and initializers use.
+ * Named bit-fields give the struct int alignment; unnamed ones and `: 0` do
+ * not (matches gcc). */
 void type_struct_layout(Type *ty)
 {
-    int off = 0;
+    long bitpos = 0;
     int max_align = 1;
-    int unit_off = 0;
-    int unit_bits = 0;
-    int unit_size = 0;
 
     ty = type_unqualified(ty);
     if (!type_is_record(ty))
@@ -309,6 +314,14 @@ void type_struct_layout(Type *ty)
 
             m->offset = 0;
             m->bit_offset = 0;
+            if (m->is_bitfield && (!m->name || m->bit_width == 0)) {
+                /* Unnamed: occupies its bytes but sets no alignment. */
+                int nb = (m->bit_width + 7) / 8;
+
+                if (nb > sz)
+                    sz = nb;
+                continue;
+            }
             if (ma > max_align)
                 max_align = ma;
             if (ms > sz)
@@ -324,55 +337,41 @@ void type_struct_layout(Type *ty)
 
         if (m->is_bitfield) {
             int width = m->bit_width;
-            int bsize = (int)sizeof(int);
+            int unit_bits = (int)sizeof(int) * 8;
 
             if (width == 0) {
-                if (unit_bits > 0) {
-                    off = unit_off + unit_size;
-                    unit_bits = 0;
-                    unit_size = 0;
-                }
+                bitpos = (bitpos + unit_bits - 1) / unit_bits * unit_bits;
+                m->offset = (int)(bitpos / 8);
+                m->bit_offset = 0;
                 continue;
             }
+            if (bitpos % unit_bits + width > unit_bits)
+                bitpos = (bitpos + unit_bits - 1) / unit_bits * unit_bits;
 
-            if (unit_size == 0 || unit_bits + width > bsize * 8) {
-                if (unit_bits > 0)
-                    off = unit_off + unit_size;
-                unit_off = align_up(off, bsize);
-                off = unit_off;
-                unit_bits = 0;
-                unit_size = bsize;
-            }
-
-            m->offset = unit_off;
-            m->bit_offset = unit_bits;
-            unit_bits += width;
-            if (bsize > max_align)
-                max_align = bsize;
+            m->offset = (int)(bitpos / unit_bits) * (int)sizeof(int);
+            m->bit_offset = (int)(bitpos % unit_bits);
+            bitpos += width;
+            if (m->name && (int)sizeof(int) > max_align)
+                max_align = (int)sizeof(int);
         } else {
-            Type *mty = m->ty;
-            int ma;
+            int ma = type_align(m->ty);
+            int off = (int)((bitpos + 7) / 8);
 
-            if (unit_bits > 0) {
-                off = unit_off + unit_size;
-                unit_bits = 0;
-                unit_size = 0;
-            }
-            ma = type_align(mty);
             if (ma > max_align)
                 max_align = ma;
             off = align_up(off, ma);
             m->offset = off;
             m->bit_offset = 0;
-            off += type_size(mty);
+            bitpos = ((long)off + type_size(m->ty)) * 8;
         }
     }
 
-    if (unit_bits > 0)
-        off = unit_off + unit_size;
-
     ty->align = max_align > 0 ? max_align : 1;
-    ty->size = off > 0 ? align_up(off, ty->align) : 0;
+    {
+        int end = (int)((bitpos + 7) / 8);
+
+        ty->size = end > 0 ? align_up(end, ty->align) : 0;
+    }
 }
 
 /* Structs with more members than this get a hash index on first lookup;

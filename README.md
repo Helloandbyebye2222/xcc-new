@@ -89,7 +89,7 @@ acceptance test suite.
 | driver mode for multiple translation units, `-S`, `-c`, and final executable linking | |
 | `file:line:col` diagnostics, carets, `note:` spans, color (`auto`) | |
 | **`typedef`** (scoped names, declarator application) | |
-| **`struct`** (tagged or anonymous, forward-decl, layout), **`.` / `->`**, struct assign (`LIR_MEMCPY`), bitfields | |
+| **`struct`** (tagged or anonymous, forward-decl, layout), **`.` / `->`**, struct assign (`LIR_MEMCPY`), bit-fields (x86-64 System V layout, same sizes and offsets as gcc) | |
 | **`union`** (tagged or anonymous, forward-decl, overlap layout), member access, union assign | |
 | **`enum`** (tagged/anonymous, enumerator constants, enum variables as `int`) | |
 | `struct S *` / `union U *` parameters and returns, struct/union by-value param/return | |
