@@ -12,7 +12,7 @@ case_name=${1:?usage: gen-limits.sh <case> [size]}
 
 case "$case_name" in
     struct_members) n=${2:-5000} ;;   # members in one struct (old limit 127)
-    locals)         n=${2:-2000} ;;   # locals in one function (old limit 1024)
+    locals)         n=${2:-8000} ;;   # locals in one function (old limit 1024)
     typedefs)       n=${2:-20000} ;;  # typedef names (old limit 1024)
     enums)          n=${2:-50000} ;;  # enumerators (old limit 4096)
     filescope)      n=${2:-100000} ;; # file-scope declarations (old limit 4096)
