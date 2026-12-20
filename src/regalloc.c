@@ -769,20 +769,6 @@ static int operand_mentions_vreg(Operand op, int vreg)
     return op.u.mem.base == vreg || op.u.mem.index == vreg;
 }
 
-static int instr_mentions_vreg(const Instr *ins, int vreg)
-{
-    if ((lir_instruction_defines_vreg(ins) && ins->dst == vreg) ||
-        (ins->op == LIR_CALL && ins->call_indirect && ins->call_reg == vreg) ||
-        operand_mentions_vreg(ins->a, vreg) ||
-        operand_mentions_vreg(ins->b, vreg))
-        return 1;
-    for (int i = 0; i < ins->nargs; i++) {
-        if (operand_mentions_vreg(ins->call_args[i], vreg))
-            return 1;
-    }
-    return 0;
-}
-
 static int instr_uses_vreg(const Instr *ins, int vreg)
 {
     if ((ins->op == LIR_CALL && ins->call_indirect &&
@@ -795,16 +781,6 @@ static int instr_uses_vreg(const Instr *ins, int vreg)
             return 1;
     }
     return 0;
-}
-
-static int block_mentions_vreg(const LirBlock *block, int vreg)
-{
-    for (int i = 0; i < block->ninstr; i++) {
-        if (instr_mentions_vreg(&block->instrs[i], vreg))
-            return 1;
-    }
-    return operand_mentions_vreg(block->term.a, vreg) ||
-           operand_mentions_vreg(block->term.b, vreg);
 }
 
 static void replace_operand_vreg(Operand *op, int from, int to)
@@ -846,19 +822,131 @@ static Instr fragment_move(int dst, int src)
     return ins;
 }
 
-static void append_instr(Instr **instrs, int *ninstr, int *cap, Instr ins)
-{
-    if (*ninstr >= *cap) {
-        int new_cap = *cap ? *cap * 2 : 16;
-        Instr *new_instrs = arena_alloc((size_t)new_cap * sizeof(*new_instrs));
+/* Visit every vreg an instruction mentions (definition, indirect callee,
+ * operands, call arguments). A vreg used twice is visited twice. */
+typedef void (*MentionFn)(void *ctx, int vreg);
 
-        if (*instrs)
-            memcpy(new_instrs, *instrs,
-                   (size_t)*ninstr * sizeof(*new_instrs));
-        *instrs = new_instrs;
-        *cap = new_cap;
+static void visit_operand(Operand op, MentionFn fn, void *ctx)
+{
+    if (op.kind == OPND_VREG) {
+        fn(ctx, op.u.vreg);
+    } else if (op.kind == OPND_MEM) {
+        fn(ctx, op.u.mem.base);
+        fn(ctx, op.u.mem.index);
     }
-    (*instrs)[(*ninstr)++] = ins;
+}
+
+static void visit_instr_mentions(const Instr *ins, MentionFn fn, void *ctx)
+{
+    if (lir_instruction_defines_vreg(ins))
+        fn(ctx, ins->dst);
+    if (ins->op == LIR_CALL && ins->call_indirect)
+        fn(ctx, ins->call_reg);
+    visit_operand(ins->a, fn, ctx);
+    visit_operand(ins->b, fn, ctx);
+    for (int i = 0; i < ins->nargs; i++)
+        visit_operand(ins->call_args[i], fn, ctx);
+}
+
+/* Every place a split vreg appears, grouped by vreg (CSR layout) and ordered
+ * by block, then position, with the terminator last in its block. */
+typedef struct {
+    int block;
+    int node;
+} Occurrence;
+
+typedef struct {
+    int nv;
+    const unsigned char *split;
+    int *seen;              /* last occurrence token per vreg */
+    int token;
+    int *count;             /* per vreg, filled by the counting pass */
+    int *fill;              /* per vreg, next write slot */
+    Occurrence *occ;        /* NULL while counting */
+    int block;
+    int node;
+} OccScan;
+
+static void occ_mention(void *ctx, int v)
+{
+    OccScan *sc = ctx;
+
+    if (v < 0 || v >= sc->nv || !sc->split[v] || sc->seen[v] == sc->token)
+        return;
+    sc->seen[v] = sc->token;
+    if (sc->occ)
+        sc->occ[sc->fill[v]++] = (Occurrence){sc->block, sc->node};
+    else
+        sc->count[v]++;
+}
+
+static void occ_scan_all(OccScan *sc, LirFn *lf, const int *base)
+{
+    for (int b = 0; b < lf->nblocks; b++) {
+        const LirBlock *block = &lf->blocks[b];
+
+        sc->block = b;
+        for (int i = 0; i < block->ninstr; i++) {
+            sc->node = base[b] + i;
+            sc->token++;
+            visit_instr_mentions(&block->instrs[i], occ_mention, sc);
+        }
+        sc->node = base[b] + block->ninstr;     /* the terminator */
+        sc->token++;
+        visit_operand(block->term.a, occ_mention, sc);
+        visit_operand(block->term.b, occ_mention, sc);
+    }
+}
+
+/* Per-block instruction lists the splitter edits in place. Each block gets
+ * one node per instruction plus a terminator sentinel; inserted moves take
+ * nodes from the tail of the same array. */
+typedef struct {
+    Instr ins;
+    int prev;
+    int next;
+} SplitNode;
+
+typedef struct {
+    SplitNode *nodes;
+    int nnodes;
+    int *head;
+} SplitLists;
+
+static int split_new_node(SplitLists *sl, Instr ins)
+{
+    int id = sl->nnodes++;
+
+    sl->nodes[id].ins = ins;
+    return id;
+}
+
+static void split_insert_before(SplitLists *sl, int block, int at, Instr ins)
+{
+    int id = split_new_node(sl, ins);
+    SplitNode *n = &sl->nodes[id];
+    int prev = sl->nodes[at].prev;
+
+    n->prev = prev;
+    n->next = at;
+    sl->nodes[at].prev = id;
+    if (prev >= 0)
+        sl->nodes[prev].next = id;
+    else
+        sl->head[block] = id;
+}
+
+static void split_insert_after(SplitLists *sl, int after, Instr ins)
+{
+    int id = split_new_node(sl, ins);
+    SplitNode *n = &sl->nodes[id];
+    int next = sl->nodes[after].next;
+
+    n->prev = after;
+    n->next = next;
+    sl->nodes[after].next = id;
+    if (next >= 0)
+        sl->nodes[next].prev = id;
 }
 
 /* Turn each wholly spilled vreg into a stack-resident parent plus ordinary
@@ -868,12 +956,12 @@ static void append_instr(Instr **instrs, int *ninstr, int *cap, Instr ins)
    touches together avoids reloads within expression chains while still
    shortening fragments enough to relieve local register pressure.
 
-   Memory is linear in the final instruction count (blocks reuse two buffers).
-   Not implemented: linear time.  Each split vreg still scans every block
-   (block_mentions_vreg, instr_mentions_vreg), and the allocator's free-register
-   check walks active intervals, so a function with thousands of spilled
-   vregs spends time quadratic in their number: about 1 s at 2000 locals and 8 s
-   at 4000. */
+   Time and memory are linear in the instruction count plus the number of
+   (vreg, instruction) mentions: occurrences are collected in one pass and
+   each split vreg walks only its own.  Two touched instructions are
+   consecutive when they are neighbours in the block's list, so moves
+   inserted for earlier vregs separate runs just as they would in the
+   rewritten array. */
 static int materialize_spill_fragments(LirFn *lf, const Liveness *lv,
                                        const AllocResult *first,
                                        unsigned char **force_stack_out,
@@ -896,19 +984,40 @@ static int materialize_spill_fragments(LirFn *lf, const Liveness *lv,
     if (!any)
         return 0;
 
-    int max_fragments = 0;
-    for (int b = 0; b < lf->nblocks; b++) {
-        const LirBlock *block = &lf->blocks[b];
+    int *base = arena_alloc((size_t)lf->nblocks * sizeof(*base));
+    int total = 0;
 
-        for (int v = 0; v < original_nv; v++) {
-            if (!split[v])
-                continue;
-            for (int i = 0; i < block->ninstr; i++)
-                max_fragments += instr_mentions_vreg(&block->instrs[i], v);
-            max_fragments += operand_mentions_vreg(block->term.a, v) ||
-                             operand_mentions_vreg(block->term.b, v);
-        }
+    for (int b = 0; b < lf->nblocks; b++) {
+        base[b] = total;
+        total += lf->blocks[b].ninstr + 1;
     }
+
+    OccScan sc = {0};
+    sc.nv = original_nv;
+    sc.split = split;
+    sc.seen = arena_alloc((size_t)original_nv * sizeof(*sc.seen));
+    for (int v = 0; v < original_nv; v++)
+        sc.seen[v] = -1;
+    sc.count = arena_alloc_zeroed((size_t)original_nv * sizeof(*sc.count));
+    occ_scan_all(&sc, lf, base);
+
+    int *occ_start = arena_alloc(((size_t)original_nv + 1) * sizeof(int));
+    int max_fragments = 0;
+
+    for (int v = 0; v < original_nv; v++) {
+        occ_start[v] = max_fragments;
+        max_fragments += sc.count[v];
+    }
+    occ_start[original_nv] = max_fragments;
+
+    sc.fill = arena_alloc((size_t)original_nv * sizeof(*sc.fill));
+    memcpy(sc.fill, occ_start, (size_t)original_nv * sizeof(*sc.fill));
+    sc.occ = arena_alloc(((size_t)max_fragments + 1) * sizeof(*sc.occ));
+    for (int v = 0; v < original_nv; v++)
+        sc.seen[v] = -1;
+    sc.token = 0;
+    occ_scan_all(&sc, lf, base);
+
     int final_cap = original_nv + max_fragments;
     unsigned char *force_stack = arena_alloc_zeroed((size_t)final_cap);
     int *parents = arena_alloc((size_t)final_cap * sizeof(*parents));
@@ -919,99 +1028,115 @@ static int materialize_spill_fragments(LirFn *lf, const Liveness *lv,
             force_stack[v] = 1;
     }
 
-    /* Each split rewrites a block into a fresh array. Allocating one per
-     * (vreg, block) pair is quadratic in memory, because the arena never
-     * frees, so every block ping-pongs between two buffers that grow
-     * geometrically. A block's original array is never reused as scratch,
-     * since nothing guarantees that nobody else points at it. */
-    Instr **spare = arena_alloc_zeroed((size_t)lf->nblocks * sizeof(*spare));
-    int *spare_cap = arena_alloc_zeroed((size_t)lf->nblocks *
-                                        sizeof(*spare_cap));
-    unsigned char *own_buffer = arena_alloc_zeroed((size_t)lf->nblocks);
+    SplitLists sl;
+    sl.nodes = arena_alloc(((size_t)total + 2 * (size_t)max_fragments + 1) *
+                           sizeof(*sl.nodes));
+    sl.nnodes = total;
+    sl.head = arena_alloc((size_t)lf->nblocks * sizeof(*sl.head));
+    unsigned char *dirty = arena_alloc_zeroed((size_t)lf->nblocks);
+
+    for (int b = 0; b < lf->nblocks; b++) {
+        const LirBlock *block = &lf->blocks[b];
+        int n = block->ninstr + 1;
+
+        for (int i = 0; i < n; i++) {
+            SplitNode *node = &sl.nodes[base[b] + i];
+
+            memset(&node->ins, 0, sizeof(node->ins));
+            if (i < block->ninstr)
+                node->ins = block->instrs[i];
+            node->prev = i > 0 ? base[b] + i - 1 : -1;
+            node->next = i + 1 < n ? base[b] + i + 1 : -1;
+        }
+        sl.head[b] = base[b];
+    }
 
     for (int v = 0; v < original_nv; v++) {
+        int fragment = LIR_NO_VREG;
+        int defined = 0;
+        int last_real = -1;
+        int in_run = 0;
+
         if (!split[v])
             continue;
-        for (int b = 0; b < lf->nblocks; b++) {
-            LirBlock *block = &lf->blocks[b];
-            Instr *new_instrs = spare[b];
-            int new_ninstr = 0;
-            int new_cap = spare_cap[b];
-            int fragment = LIR_NO_VREG;
-            int fragment_defined = 0;
-            int previous_touched = 0;
+        for (int k = occ_start[v]; k < occ_start[v + 1]; k++) {
+            int b = sc.occ[k].block;
+            int n = sc.occ[k].node;
+            int sentinel = base[b] + lf->blocks[b].ninstr;
+            int adjacent = k > occ_start[v] && sc.occ[k - 1].block == b &&
+                           sl.nodes[n].prev == sc.occ[k - 1].node;
 
-            if (!block_mentions_vreg(block, v))
-                continue;
-            for (int i = 0; i < block->ninstr; i++) {
-                Instr ins = block->instrs[i];
-                int touched = instr_mentions_vreg(&ins, v);
-
-                if (touched && !previous_touched) {
-                    fragment = lir_new_vreg_type(lf, lir_vreg_type(lf, v));
-                    parents[fragment] = v;
-                    (*split_fragments)++;
-                    if (instr_uses_vreg(&ins, v)) {
-                        append_instr(&new_instrs, &new_ninstr, &new_cap,
-                                     fragment_move(fragment, v));
-                        (*split_moves)++;
-                    }
-                }
-                if (touched) {
-                    if (ins.nargs > 0) {
-                        Operand *args = arena_alloc(
-                            (size_t)ins.nargs * sizeof(*args));
-                        memcpy(args, ins.call_args,
-                               (size_t)ins.nargs * sizeof(*args));
-                        ins.call_args = args;
-                    }
-                    fragment_defined |=
-                        lir_instruction_defines_vreg(&ins) && ins.dst == v;
-                    replace_instr_vreg(&ins, v, fragment);
-                }
-                append_instr(&new_instrs, &new_ninstr, &new_cap, ins);
-
-                if (previous_touched && !touched && fragment_defined) {
-                    /* Insert before the first unrelated instruction. */
-                    Instr unrelated = new_instrs[--new_ninstr];
-                    append_instr(&new_instrs, &new_ninstr, &new_cap,
-                                 fragment_move(v, fragment));
-                    append_instr(&new_instrs, &new_ninstr, &new_cap,
-                                 unrelated);
+            if (!adjacent) {
+                if (in_run && defined && last_real >= 0) {
+                    split_insert_after(&sl, last_real,
+                                       fragment_move(v, fragment));
                     (*split_moves)++;
-                    fragment_defined = 0;
                 }
-                previous_touched = touched;
-            }
-
-            int term_touched = operand_mentions_vreg(block->term.a, v) ||
-                               operand_mentions_vreg(block->term.b, v);
-            if (term_touched && !previous_touched) {
+                defined = 0;
+                last_real = -1;
                 fragment = lir_new_vreg_type(lf, lir_vreg_type(lf, v));
                 parents[fragment] = v;
                 (*split_fragments)++;
-                append_instr(&new_instrs, &new_ninstr, &new_cap,
-                             fragment_move(fragment, v));
-                (*split_moves)++;
+                in_run = 1;
+                if (n == sentinel ||
+                    instr_uses_vreg(&sl.nodes[n].ins, v)) {
+                    split_insert_before(&sl, b, n,
+                                        fragment_move(fragment, v));
+                    (*split_moves)++;
+                }
+                dirty[b] = 1;
             }
-            if (term_touched) {
+            if (n == sentinel) {
+                LirBlock *block = &lf->blocks[b];
+
                 replace_operand_vreg(&block->term.a, v, fragment);
                 replace_operand_vreg(&block->term.b, v, fragment);
+            } else {
+                Instr *ins = &sl.nodes[n].ins;
+
+                if (ins->nargs > 0) {
+                    Operand *args = arena_alloc(
+                        (size_t)ins->nargs * sizeof(*args));
+                    memcpy(args, ins->call_args,
+                           (size_t)ins->nargs * sizeof(*args));
+                    ins->call_args = args;
+                }
+                defined |= lir_instruction_defines_vreg(ins) &&
+                           ins->dst == v;
+                replace_instr_vreg(ins, v, fragment);
+                last_real = n;
             }
-            if (fragment_defined) {
-                append_instr(&new_instrs, &new_ninstr, &new_cap,
-                             fragment_move(v, fragment));
-                (*split_moves)++;
+            /* The run ends at the last occurrence of this block. */
+            if (k + 1 == occ_start[v + 1] || sc.occ[k + 1].block != b) {
+                if (defined && last_real >= 0) {
+                    split_insert_after(&sl, last_real,
+                                       fragment_move(v, fragment));
+                    (*split_moves)++;
+                }
+                defined = 0;
+                last_real = -1;
+                in_run = 0;
             }
-            if (own_buffer[b]) {
-                spare[b] = block->instrs;
-                spare_cap[b] = block->cap;
-            }
-            own_buffer[b] = 1;
-            block->instrs = new_instrs;
-            block->ninstr = new_ninstr;
-            block->cap = new_cap;
         }
+    }
+
+    for (int b = 0; b < lf->nblocks; b++) {
+        LirBlock *block = &lf->blocks[b];
+        int sentinel = base[b] + block->ninstr;
+        int count = 0;
+
+        if (!dirty[b])
+            continue;
+        for (int id = sl.head[b]; id != sentinel; id = sl.nodes[id].next)
+            count++;
+        Instr *instrs = arena_alloc(((size_t)count + 1) * sizeof(*instrs));
+        int i = 0;
+
+        for (int id = sl.head[b]; id != sentinel; id = sl.nodes[id].next)
+            instrs[i++] = sl.nodes[id].ins;
+        block->instrs = instrs;
+        block->ninstr = count;
+        block->cap = count + 1;
     }
 
     *force_stack_out = force_stack;
