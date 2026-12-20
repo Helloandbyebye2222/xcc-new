@@ -9,8 +9,10 @@
 #include "lir_cfg.h"
 #include "arena.h"
 #include "diag.h"
+#include "ivset.h"
 
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -18,12 +20,25 @@ typedef struct {
     int end;
 } Active;
 
+/* Spill slots of one (size, align) class. A min segment tree over each
+ * slot's last_end finds the lowest-index slot free at a given start in
+ * O(log n), so reuse picks exactly what a first-fit scan would. */
 typedef struct {
-    int off;
-    int last_end;
     int size;
     int align;
-} SpillSlot;
+    int n;
+    int cap;            /* leaf count, a power of two */
+    int *tree;          /* 2 * cap entries; INT_MAX marks unused leaves */
+    int *off;           /* frame offset per slot */
+} SlotClass;
+
+typedef struct {
+    SlotClass *classes;
+    int nclasses;
+    int cap;
+    int nspill;
+    int spill_bytes;
+} SpillState;
 
 static long align_up(long value, int align)
 {
@@ -42,45 +57,87 @@ static int new_spill_offset(const Function *fn, int *spill_bytes,
     return -(int)end;
 }
 
-static int assign_spill_slot(SpillSlot **slots, int *nslots, int *nspill,
-                             int *spill_bytes, Function *fn, LirType type,
+static SlotClass *slot_class(SpillState *ss, int size, int align)
+{
+    for (int i = 0; i < ss->nclasses; i++) {
+        if (ss->classes[i].size == size && ss->classes[i].align == align)
+            return &ss->classes[i];
+    }
+    if (ss->nclasses == ss->cap) {
+        int new_cap = ss->cap ? ss->cap * 2 : 4;
+        SlotClass *n = arena_alloc((size_t)new_cap * sizeof(*n));
+
+        if (ss->nclasses)
+            memcpy(n, ss->classes, (size_t)ss->nclasses * sizeof(*n));
+        ss->classes = n;
+        ss->cap = new_cap;
+    }
+    SlotClass *c = &ss->classes[ss->nclasses++];
+    memset(c, 0, sizeof(*c));
+    c->size = size;
+    c->align = align;
+    return c;
+}
+
+static void slot_set(SlotClass *c, int slot, int last_end)
+{
+    int i = c->cap + slot;
+
+    c->tree[i] = last_end;
+    for (i >>= 1; i >= 1; i >>= 1) {
+        int l = c->tree[2 * i];
+        int r = c->tree[2 * i + 1];
+        c->tree[i] = l < r ? l : r;
+    }
+}
+
+static void slot_grow(SlotClass *c)
+{
+    int new_cap = c->cap ? c->cap * 2 : 16;
+    int *tree = arena_alloc((size_t)2 * new_cap * sizeof(*tree));
+    int *off = arena_alloc((size_t)new_cap * sizeof(*off));
+
+    for (int i = 0; i < 2 * new_cap; i++)
+        tree[i] = INT_MAX;
+    for (int i = 0; i < c->n; i++) {
+        off[i] = c->off[i];
+        tree[new_cap + i] = c->tree[c->cap + i];
+    }
+    for (int i = new_cap - 1; i >= 1; i--) {
+        int l = tree[2 * i];
+        int r = tree[2 * i + 1];
+        tree[i] = l < r ? l : r;
+    }
+    c->tree = tree;
+    c->off = off;
+    c->cap = new_cap;
+}
+
+static int assign_spill_slot(SpillState *ss, Function *fn, LirType type,
                              int start, int end)
 {
     int size = lir_type_storage_size(type);
     int align = lir_type_storage_align(type);
+    SlotClass *c = slot_class(ss, size, align);
 
-    for (int i = 0; i < *nslots; i++) {
-        if ((*slots)[i].last_end < start && (*slots)[i].size == size &&
-            (*slots)[i].align == align) {
-            (*slots)[i].last_end = end;
-            return (*slots)[i].off;
-        }
+    if (c->n > 0 && c->tree[1] < start) {
+        int i = 1;
+
+        while (i < c->cap)
+            i = c->tree[2 * i] < start ? 2 * i : 2 * i + 1;
+        slot_set(c, i - c->cap, end);
+        return c->off[i - c->cap];
     }
 
-    (*nspill)++;
-    int off = new_spill_offset(fn, spill_bytes, size, align);
+    ss->nspill++;
+    int off = new_spill_offset(fn, &ss->spill_bytes, size, align);
 
-    SpillSlot *n = arena_alloc((size_t)(*nslots + 1) * sizeof(*n));
-    for (int i = 0; i < *nslots; i++)
-        n[i] = (*slots)[i];
-    n[*nslots].off = off;
-    n[*nslots].last_end = end;
-    n[*nslots].size = size;
-    n[*nslots].align = align;
-    *slots = n;
-    (*nslots)++;
+    if (c->n == c->cap)
+        slot_grow(c);
+    c->off[c->n] = off;
+    slot_set(c, c->n, end);
+    c->n++;
     return off;
-}
-
-static int interval_covers(const LiveInterval *iv, int position)
-{
-    for (int i = 0; i < iv->nranges; i++) {
-        if (position < iv->ranges[i].start)
-            return 0;
-        if (position <= iv->ranges[i].end)
-            return 1;
-    }
-    return 0;
 }
 
 static int intervals_overlap(const LiveInterval *a, const LiveInterval *b)
@@ -102,27 +159,87 @@ static int intervals_overlap(const LiveInterval *a, const LiveInterval *b)
     return 0;
 }
 
-static int reg_blocked(const Liveness *lv, int phys,
-                       const LiveInterval *iv)
+/* Sorted copies of what intervals are tested against, so each test is a
+ * binary search per live range instead of a scan of the whole function. */
+typedef struct {
+    int ncalls;
+    int *calls;                     /* call clobber positions, ascending */
+    int npts[PHYS_COUNT];
+    int *pts[PHYS_COUNT];           /* fixed-register points, ascending */
+} RegIndex;
+
+static int int_cmp(const void *a, const void *b)
 {
-    const PhysBlocks *pb = &lv->phys[phys];
-    for (int i = 0; i < pb->npts; i++) {
-        if (interval_covers(iv, pb->pts[i]))
+    int x = *(const int *)a;
+    int y = *(const int *)b;
+
+    return (x > y) - (x < y);
+}
+
+static void reg_index_build(RegIndex *ri, const LirFn *lf, const Liveness *lv)
+{
+    int ncalls = 0;
+
+    for (int b = 0; b < lf->nblocks; b++) {
+        const LirBlock *block = &lf->blocks[b];
+        for (int i = 0; i < block->ninstr; i++)
+            ncalls += block->instrs[i].op == LIR_CALL;
+    }
+    ri->calls = arena_alloc(((size_t)ncalls + 1) * sizeof(*ri->calls));
+    ri->ncalls = 0;
+    for (int b = 0; b < lf->nblocks; b++) {
+        const LirBlock *block = &lf->blocks[b];
+        for (int i = 0; i < block->ninstr; i++) {
+            if (block->instrs[i].op == LIR_CALL)
+                ri->calls[ri->ncalls++] = block->instrs[i].position + 1;
+        }
+    }
+    qsort(ri->calls, (size_t)ri->ncalls, sizeof(int), int_cmp);
+
+    for (int p = 0; p < PHYS_COUNT; p++) {
+        const PhysBlocks *pb = &lv->phys[p];
+
+        ri->npts[p] = pb->npts;
+        ri->pts[p] = arena_alloc(((size_t)pb->npts + 1) * sizeof(int));
+        if (pb->npts)
+            memcpy(ri->pts[p], pb->pts, (size_t)pb->npts * sizeof(int));
+        qsort(ri->pts[p], (size_t)pb->npts, sizeof(int), int_cmp);
+    }
+}
+
+/* 1 if some value in the ascending array lies in [lo, hi]. */
+static int sorted_hits(const int *a, int n, int lo, int hi)
+{
+    int l = 0;
+    int h = n;
+
+    while (l < h) {
+        int m = l + (h - l) / 2;
+
+        if (a[m] < lo)
+            l = m + 1;
+        else
+            h = m;
+    }
+    return l < n && a[l] <= hi;
+}
+
+static int reg_blocked(const RegIndex *ri, int phys, const LiveInterval *iv)
+{
+    for (int i = 0; i < iv->nranges; i++) {
+        if (sorted_hits(ri->pts[phys], ri->npts[phys], iv->ranges[i].start,
+                        iv->ranges[i].end))
             return 1;
     }
     return 0;
 }
 
-static int interval_spans_call(const LirFn *lf, const LiveInterval *iv)
+static int interval_spans_call(const RegIndex *ri, const LiveInterval *iv)
 {
-    for (int b = 0; b < lf->nblocks; b++) {
-        const LirBlock *block = &lf->blocks[b];
-        for (int i = 0; i < block->ninstr; i++) {
-            const Instr *ins = &block->instrs[i];
-            int clobber = ins->position + 1;
-            if (ins->op == LIR_CALL && interval_covers(iv, clobber))
-                return 1;
-        }
+    for (int i = 0; i < iv->nranges; i++) {
+        if (sorted_hits(ri->calls, ri->ncalls, iv->ranges[i].start,
+                        iv->ranges[i].end))
+            return 1;
     }
     return 0;
 }
@@ -136,32 +253,66 @@ static int reg_ok_for_interval(const TargetDesc *td, int phys, int cross_call)
     return !(td->caller_saved_mask & (1u << phys));
 }
 
-static int phys_available(const Liveness *lv, const int *assigned, int nv,
-                          int current, int phys, int ignore)
-{
-    const LiveInterval *iv = &lv->by_vreg[current];
+/* Which vregs hold each physical register, as an interval set per
+ * register. Every write to reg[] goes through assign_phys so the sets always
+ * mirror it exactly. */
+typedef struct {
+    const RegIndex *ri;
+    const Liveness *lv;
+    IvSet set[PHYS_COUNT];
+} PhysSets;
 
-    if (reg_blocked(lv, phys, iv))
+static void phys_sets_init(PhysSets *ps, const RegIndex *ri,
+                           const Liveness *lv)
+{
+    ps->ri = ri;
+    ps->lv = lv;
+    for (int p = 0; p < PHYS_COUNT; p++)
+        ivset_init(&ps->set[p]);
+}
+
+static void assign_phys(PhysSets *ps, int *reg, int v, int r)
+{
+    const LiveInterval *iv = &ps->lv->by_vreg[v];
+
+    if (reg[v] >= 0) {
+        for (int i = 0; i < iv->nranges; i++)
+            ivset_remove(&ps->set[reg[v]], iv->ranges[i].start,
+                         iv->ranges[i].end, v);
+    }
+    reg[v] = r;
+    if (r >= 0) {
+        for (int i = 0; i < iv->nranges; i++)
+            ivset_insert(&ps->set[r], iv->ranges[i].start,
+                         iv->ranges[i].end, v);
+    }
+}
+
+static int phys_available(const PhysSets *ps, int current, int phys,
+                          int ignore)
+{
+    const LiveInterval *iv = &ps->lv->by_vreg[current];
+
+    if (reg_blocked(ps->ri, phys, iv))
         return 0;
-    for (int v = 0; v < nv; v++) {
-        if (v == ignore || assigned[v] != phys)
-            continue;
-        if (intervals_overlap(iv, &lv->by_vreg[v]))
+    for (int i = 0; i < iv->nranges; i++) {
+        if (ivset_overlaps(&ps->set[phys], iv->ranges[i].start,
+                           iv->ranges[i].end, ignore))
             return 0;
     }
     return 1;
 }
 
-static int free_reg(const TargetDesc *td, const Liveness *lv,
-                    const int *assigned, int nv, int current, int cross_call)
+static int free_reg(const TargetDesc *td, const PhysSets *ps, int current,
+                    int cross_call)
 {
-    RegClass reg_class = lir_vreg_class(lv->fn, current);
+    RegClass reg_class = lir_vreg_class(ps->lv->fn, current);
 
     for (int i = 0; i < td->nalloc[reg_class]; i++) {
         int r = td->alloc_order[reg_class][i];
         if (!reg_ok_for_interval(td, r, cross_call))
             continue;
-        if (!phys_available(lv, assigned, nv, current, r, LIR_NO_VREG))
+        if (!phys_available(ps, current, r, LIR_NO_VREG))
             continue;
         return r;
     }
@@ -334,7 +485,9 @@ static int is_register_affinity(const LirFn *lf, const Liveness *lv,
    affinity and no outgoing affinity, so satisfying this edge cannot break a
    different already-coalesced edge. */
 static void improve_register_affinities(const LirFn *lf, const Liveness *lv,
-                                        const TargetDesc *td, int *reg)
+                                        const TargetDesc *td,
+                                        const RegIndex *ri, PhysSets *ps,
+                                        int *reg)
 {
     int nv = lf->nvreg;
     int *incoming = arena_alloc_zeroed((size_t)nv * sizeof(*incoming));
@@ -365,10 +518,10 @@ static void improve_register_affinities(const LirFn *lf, const Liveness *lv,
                 reg[src] == reg[ins->dst])
                 continue;
             int preferred = reg[src];
-            int cross_call = interval_spans_call(lf, &lv->by_vreg[ins->dst]);
+            int cross_call = interval_spans_call(ri, &lv->by_vreg[ins->dst]);
             if (reg_ok_for_interval(td, preferred, cross_call) &&
-                phys_available(lv, reg, nv, ins->dst, preferred, src))
-                reg[ins->dst] = preferred;
+                phys_available(ps, ins->dst, preferred, src))
+                assign_phys(ps, reg, ins->dst, preferred);
         }
     }
 }
@@ -402,6 +555,39 @@ void regalloc_trivial(LirFn *lf, Function *fn, AllocResult *out)
         (long)fn->locals_size + spill_bytes + max_out);
 }
 
+/* Number of vregs that share a register with an earlier, disjoint vreg.
+ * Walks only the vregs on the same register, in vreg order, and stops at the
+ * first disjoint one, so the usual case costs one comparison. */
+static int count_range_reuses(const Liveness *lv, const int *reg, int nv)
+{
+    int *head = arena_alloc((size_t)PHYS_COUNT * sizeof(*head));
+    int *tail = arena_alloc((size_t)PHYS_COUNT * sizeof(*tail));
+    int *next = arena_alloc((size_t)nv * sizeof(*next));
+    int reuses = 0;
+
+    for (int p = 0; p < PHYS_COUNT; p++)
+        head[p] = tail[p] = -1;
+    for (int v = 0; v < nv; v++) {
+        int r = reg[v];
+
+        next[v] = -1;
+        if (r < 0)
+            continue;
+        for (int u = head[r]; u >= 0; u = next[u]) {
+            if (!intervals_overlap(&lv->by_vreg[u], &lv->by_vreg[v])) {
+                reuses++;
+                break;
+            }
+        }
+        if (head[r] < 0)
+            head[r] = v;
+        else
+            next[tail[r]] = v;
+        tail[r] = v;
+    }
+    return reuses;
+}
+
 static void regalloc_pass(LirFn *lf, Function *fn, const Liveness *lv,
                           const TargetDesc *td,
                           const unsigned char *force_stack, AllocResult *out)
@@ -430,10 +616,12 @@ static void regalloc_pass(LirFn *lf, Function *fn, const Liveness *lv,
     int *reg = arena_alloc((size_t)nv * sizeof(*reg));
     int *stackloc = arena_alloc_zeroed((size_t)nv * sizeof(*stackloc));
     int *move_src = arena_alloc((size_t)nv * sizeof(*move_src));
-    int nspill = 0;
-    int spill_bytes = 0;
-    SpillSlot *slots = NULL;
-    int nslots = 0;
+    SpillState ss = {0};
+    RegIndex ri;
+    PhysSets ps;
+
+    reg_index_build(&ri, lf, lv);
+    phys_sets_init(&ps, &ri, lv);
 
     for (int i = 0; i < nv; i++) {
         reg[i] = REG_NONE;
@@ -465,37 +653,35 @@ static void regalloc_pass(LirFn *lf, Function *fn, const Liveness *lv,
 
         if (force_stack && force_stack[v]) {
             stackloc[v] = assign_spill_slot(
-                &slots, &nslots, &nspill, &spill_bytes, fn,
-                lir_vreg_type(lf, v), start, end);
+                &ss, fn, lir_vreg_type(lf, v), start, end);
             continue;
         }
 
         if (lir_vreg_class(lf, v) == REG_CLASS_MEMORY) {
             stackloc[v] = assign_spill_slot(
-                &slots, &nslots, &nspill, &spill_bytes, fn,
-                lir_vreg_type(lf, v), start, end);
+                &ss, fn, lir_vreg_type(lf, v), start, end);
             continue;
         }
 
         if (fixed >= 0) {
-            reg[v] = fixed;
+            assign_phys(&ps, reg, v, fixed);
             active_insert(active, &nactive, v, end);
             continue;
         }
 
-        int cross_call = interval_spans_call(lf, iv);
+        int cross_call = interval_spans_call(&ri, iv);
         int r = REG_NONE;
         int src = move_src[v];
         if (src != LIR_NO_VREG && reg[src] >= 0 &&
             lir_vreg_class(lf, src) == lir_vreg_class(lf, v)) {
             int preferred = reg[src];
             if (reg_ok_for_interval(td, preferred, cross_call) &&
-                phys_available(lv, reg, nv, v, preferred, src)) {
+                phys_available(&ps, v, preferred, src)) {
                 r = preferred;
             }
         }
         if (r == REG_NONE)
-            r = free_reg(td, lv, reg, nv, v, cross_call);
+            r = free_reg(td, &ps, v, cross_call);
         if (r == REG_NONE) {
             int spill_v = pick_spill_victim(active, nactive, lf, lv, v, start);
             int steal = 0;
@@ -509,18 +695,19 @@ static void regalloc_pass(LirFn *lf, Function *fn, const Liveness *lv,
                      (victim_weight == current_weight &&
                       lv->by_vreg[spill_v].end > end)) &&
                     reg_ok_for_interval(td, reg[spill_v], cross_call) &&
-                    phys_available(lv, reg, nv, v, reg[spill_v], spill_v))
+                    phys_available(&ps, v, reg[spill_v], spill_v))
                     steal = 1;
             }
 
             if (steal) {
-                reg[v] = reg[spill_v];
+                int stolen = reg[spill_v];
+
                 stackloc[spill_v] = assign_spill_slot(
-                    &slots, &nslots, &nspill, &spill_bytes, fn,
-                    lir_vreg_type(lf, spill_v),
+                    &ss, fn, lir_vreg_type(lf, spill_v),
                     lv->by_vreg[spill_v].start,
                     lv->by_vreg[spill_v].end);
-                reg[spill_v] = REG_NONE;
+                assign_phys(&ps, reg, spill_v, REG_NONE);
+                assign_phys(&ps, reg, v, stolen);
                 {
                     int idx = active_index(active, nactive, spill_v);
                     if (idx >= 0)
@@ -529,17 +716,16 @@ static void regalloc_pass(LirFn *lf, Function *fn, const Liveness *lv,
                 active_insert(active, &nactive, v, end);
             } else {
                 stackloc[v] = assign_spill_slot(
-                    &slots, &nslots, &nspill, &spill_bytes, fn,
-                    lir_vreg_type(lf, v), start, end);
+                    &ss, fn, lir_vreg_type(lf, v), start, end);
             }
             continue;
         }
 
-        reg[v] = r;
+        assign_phys(&ps, reg, v, r);
         active_insert(active, &nactive, v, end);
     }
 
-    improve_register_affinities(lf, lv, td, reg);
+    improve_register_affinities(lf, lv, td, &ri, &ps, reg);
 
     unsigned used_callee = 0;
     for (int i = 0; i < nv; i++) {
@@ -564,25 +750,14 @@ static void regalloc_pass(LirFn *lf, Function *fn, const Liveness *lv,
             out->register_vregs++;
     }
     out->spilled_vregs = out->live_vregs - out->register_vregs;
-    out->spill_slots = nspill;
-    out->range_reuses = 0;
-    for (int v = 0; v < nv; v++) {
-        if (reg[v] < 0)
-            continue;
-        for (int u = 0; u < v; u++) {
-            if (reg[u] == reg[v] &&
-                !intervals_overlap(&lv->by_vreg[u], &lv->by_vreg[v])) {
-                out->range_reuses++;
-                break;
-            }
-        }
-    }
+    out->spill_slots = ss.nspill;
+    out->range_reuses = count_range_reuses(lv, reg, nv);
     out->outgoing_size = max_out;
     out->split_vregs = 0;
     out->split_fragments = 0;
     out->split_moves = 0;
     out->frame_size = align_frame_size(
-        (long)fn->locals_size + spill_bytes + max_out);
+        (long)fn->locals_size + ss.spill_bytes + max_out);
 }
 
 static int operand_mentions_vreg(Operand op, int vreg)
@@ -915,12 +1090,87 @@ static int coalescing_instruction_at(const LirFn *lf, int a, int b,
     return 0;
 }
 
+typedef struct {
+    int start, end, vreg;
+} VerifyRange;
+
+static int verify_range_cmp(const void *a, const void *b)
+{
+    const VerifyRange *x = a;
+    const VerifyRange *y = b;
+
+    if (x->start != y->start)
+        return x->start < y->start ? -1 : 1;
+    return (x->vreg > y->vreg) - (x->vreg < y->vreg);
+}
+
+/* Sweep each register's ranges in start order, keeping only ranges that are
+ * still open; each pair of overlapping vregs is checked once per shared
+ * range. Valid allocations overlap only at coalescing moves, so the open list
+ * stays short. */
+static void verify_no_overlaps(const LirFn *lf, const Liveness *lv,
+                               const AllocResult *alloc)
+{
+    int total = 0;
+
+    for (int v = 0; v < lf->nvreg; v++) {
+        if (alloc->vreg_reg[v] >= 0 && lir_vreg_precolor(lf, v) < 0)
+            total += lv->by_vreg[v].nranges;
+    }
+    VerifyRange *all = arena_alloc(((size_t)total + 1) * sizeof(*all));
+    VerifyRange *open = arena_alloc(((size_t)total + 1) * sizeof(*open));
+
+    for (int phys = 0; phys < PHYS_COUNT; phys++) {
+        int n = 0;
+        int nopen = 0;
+
+        for (int v = 0; v < lf->nvreg; v++) {
+            if (alloc->vreg_reg[v] != phys || lir_vreg_precolor(lf, v) >= 0)
+                continue;
+            for (int i = 0; i < lv->by_vreg[v].nranges; i++)
+                all[n++] = (VerifyRange){lv->by_vreg[v].ranges[i].start,
+                                         lv->by_vreg[v].ranges[i].end, v};
+        }
+        qsort(all, (size_t)n, sizeof(*all), verify_range_cmp);
+        for (int i = 0; i < n; i++) {
+            int keep = 0;
+
+            for (int j = 0; j < nopen; j++) {
+                if (open[j].end >= all[i].start)
+                    open[keep++] = open[j];
+            }
+            nopen = keep;
+            for (int j = 0; j < nopen; j++) {
+                int u = open[j].vreg;
+                int v = all[i].vreg;
+                int position;
+
+                if (u == v)
+                    continue;
+                if (u > v) {
+                    int t = u;
+                    u = v;
+                    v = t;
+                }
+                if (!single_overlap_position(&lv->by_vreg[u],
+                                             &lv->by_vreg[v], &position) ||
+                    !coalescing_instruction_at(lf, u, v, position))
+                    diag_fatal("register allocation overlaps v%d and v%d",
+                               u, v);
+            }
+            open[nopen++] = all[i];
+        }
+    }
+}
+
 void regalloc_verify(const LirFn *lf, const Liveness *lv,
                      const TargetDesc *td, const AllocResult *alloc)
 {
     int registers = 0;
     int spills = 0;
+    RegIndex ri;
 
+    reg_index_build(&ri, lf, lv);
     for (int v = 0; v < lf->nvreg; v++) {
         const LiveInterval *iv = &lv->by_vreg[v];
         int phys;
@@ -950,9 +1200,9 @@ void regalloc_verify(const LirFn *lf, const Liveness *lv,
             if (phys != lir_vreg_precolor(lf, v))
                 diag_fatal("register allocation changed precolored v%d", v);
         } else {
-            if (reg_blocked(lv, phys, iv))
+            if (reg_blocked(&ri, phys, iv))
                 diag_fatal("register allocation overlaps fixed register for v%d", v);
-            if (interval_spans_call(lf, iv) &&
+            if (interval_spans_call(&ri, iv) &&
                 (td->caller_saved_mask & (1u << phys)))
                 diag_fatal("register allocation keeps v%d in caller-saved register across call", v);
         }
@@ -960,24 +1210,7 @@ void regalloc_verify(const LirFn *lf, const Liveness *lv,
     if (registers != alloc->register_vregs || spills != alloc->spilled_vregs)
         diag_fatal("register allocation metrics are inconsistent");
 
-    for (int v = 0; v < lf->nvreg; v++) {
-        int phys = alloc->vreg_reg[v];
-
-        if (phys < 0 || lir_vreg_precolor(lf, v) >= 0)
-            continue;
-        for (int u = 0; u < v; u++) {
-            int position;
-
-            if (alloc->vreg_reg[u] != phys ||
-                lir_vreg_precolor(lf, u) >= 0 ||
-                !intervals_overlap(&lv->by_vreg[u], &lv->by_vreg[v]))
-                continue;
-            if (!single_overlap_position(&lv->by_vreg[u], &lv->by_vreg[v],
-                                         &position) ||
-                !coalescing_instruction_at(lf, u, v, position))
-                diag_fatal("register allocation overlaps v%d and v%d", u, v);
-        }
-    }
+    verify_no_overlaps(lf, lv, alloc);
 }
 
 void regalloc_dump(const LirFn *lf, const AllocResult *alloc,

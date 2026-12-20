@@ -34,6 +34,8 @@ void test_add_local(LirFn *fn, int offset, int size, int promotable,
     "expected %s == %s, got %ld and %ld", #a, #b, _a, _b); return; } \
     } while (0)
 
+void test_ivset_random(void);
+void test_ivset_closed_ends(void);
 void test_algebraic_identities(void);
 void test_algebraic_annihilators(void);
 void test_algebraic_safety(void);

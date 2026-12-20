@@ -6,6 +6,7 @@
 int main(void)
 {
     LirTestCase cases[] = {
+        {"ivset-random",test_ivset_random}, {"ivset-closed-ends",test_ivset_closed_ends},
         {"algebraic-identities",test_algebraic_identities}, {"algebraic-annihilators",test_algebraic_annihilators},
         {"algebraic-safety",test_algebraic_safety}, {"strength-mul-pow2",test_strength_mul_pow2},
         {"strength-signed-divmod",test_strength_signed_divmod}, {"strength-unsigned-rejections",test_strength_unsigned_and_rejections},
