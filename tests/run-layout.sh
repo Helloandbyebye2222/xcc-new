@@ -10,10 +10,8 @@ XCC=${XCC:-./xcc}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 seeds=${*:-1 2 3 4 5 6 7 8}
-# Bit-field probability. 0 by default: xcc does not yet pack bit-fields the way
-# the SysV ABI does, so enabling them (XCC_LAYOUT_BITFIELDS=0.2) reports real
-# differences. Not implemented: SysV bit-field layout.
-BITP=${XCC_LAYOUT_BITFIELDS:-0}
+# Bit-field probability (0.2 by default; set XCC_LAYOUT_BITFIELDS=0 to turn off).
+BITP=${XCC_LAYOUT_BITFIELDS:-0.2}
 
 gen() {
     awk -v seed="$1" -v bitp="$BITP" 'BEGIN {

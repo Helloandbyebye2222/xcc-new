@@ -49,9 +49,8 @@ strings and register names belong only in `emit_*.c` (see `src/target.h`).
   Flip it to `pass` in the commit that removes the limit.
 - `tests/run-layout.sh` generates random structs and unions (scalars, arrays,
   nested records) and compares every `sizeof` and `offsetof` with gcc's.
-  Bit-fields are off by default because xcc does not pack them like the SysV
-  ABI yet (`struct { int b:3; short s; }` is 8 bytes, gcc gives 4); turn them
-  on with `XCC_LAYOUT_BITFIELDS=0.2`. Not implemented: SysV bit-field layout.
+  Bit-fields are included by default and follow the SysV ABI packing;
+  `XCC_LAYOUT_BITFIELDS=0` turns them off.
 - Structs and unions have no member or nesting limit. More than 127 members
   (the C89 minimum guarantee) draws the default-on `large-struct` warning.
 - `XCC_STRESS_SKIP="case ..."` skips stress cases; `make sanitize` skips
