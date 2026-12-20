@@ -16,7 +16,9 @@ case "$case_name" in
     typedefs)       n=${2:-20000} ;;  # typedef names (old limit 1024)
     enums)          n=${2:-50000} ;;  # enumerators (old limit 4096)
     filescope)      n=${2:-100000} ;; # file-scope declarations (old limit 4096)
-    struct_nest)    n=${2:-100} ;;    # nested struct depth (old limit 6)
+    struct_nest)    n=${2:-1000} ;;   # nested struct depth (old limit 6)
+    struct_access)  n=${2:-5000} ;;   # store to and sum every member of one struct
+    struct_dag)     n=${2:-28} ;;     # each level nests the previous one twice
     block_nest)     n=${2:-500} ;;    # nested blocks (old limit 256)
     struct_tags)    n=${2:-5000} ;;   # struct tags (old limit 256)
     enum_tags)      n=${2:-5000} ;;   # enum tags (old limit 256)
@@ -97,6 +99,32 @@ struct_nest)
         printf "    return s";
         for (i = 1; i < n; i++) printf ".m";
         print ".v == 9 ? 0 : 2;";
+        print "}";
+    }' ;;
+struct_access)
+    awk -v n="$n" 'BEGIN {
+        print "struct S {";
+        for (i = 0; i < n; i++) printf "    int m%d;\n", i;
+        print "};";
+        print "int main(void)";
+        print "{";
+        print "    struct S s;";
+        print "    long sum = 0;";
+        for (i = 0; i < n; i++) printf "    s.m%d = %d;\n", i, i;
+        for (i = 0; i < n; i++) printf "    sum += s.m%d;\n", i;
+        printf "    return sum == %d ? 0 : 1;\n", n * (n - 1) / 2;
+        print "}";
+    }' ;;
+struct_dag)
+    awk -v n="$n" 'BEGIN {
+        print "struct D0 { int v; };";
+        for (i = 1; i < n; i++)
+            printf "struct D%d { struct D%d a; struct D%d b; };\n", i, i - 1, i - 1;
+        print "int main(void)";
+        print "{";
+        printf "    if (sizeof(struct D%d) != 4UL << %d) return 1;\n", n - 1, n - 1;
+        printf "    if (sizeof(struct D%d) != 2 * sizeof(struct D%d)) return 2;\n", n - 1, n - 2;
+        print "    return 0;";
         print "}";
     }' ;;
 block_nest)

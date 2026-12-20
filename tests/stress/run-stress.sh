@@ -32,12 +32,14 @@ trap 'rm -rf "$TMP"' EXIT
 
 # case:status
 STATUS="
-struct_members:fail
+struct_members:pass
 locals:pass
 typedefs:pass
 enums:pass
 filescope:pass
-struct_nest:fail
+struct_nest:pass
+struct_access:pass
+struct_dag:pass
 block_nest:pass
 struct_tags:pass
 enum_tags:pass

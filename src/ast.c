@@ -756,14 +756,17 @@ StructField *struct_field_append(StructField *list, Type *spec, Declarator *decl
     f->spec = spec;
     f->decl = decl;
     f->loc = loc;
+    f->last = f;
+    return struct_field_concat(list, f);
+}
 
+/* The head caches the final field, so building an N-field list is linear. */
+StructField *struct_field_concat(StructField *list, StructField *tail)
+{
     if (!list)
-        return f;
-
-    StructField *tail = list;
-    while (tail->next)
-        tail = tail->next;
-    tail->next = f;
+        return tail;
+    list->last->next = tail;
+    list->last = tail->last;
     return list;
 }
 
@@ -797,24 +800,16 @@ Enumerator *enumerator_append(Enumerator *list, Enumerator *e)
     return list;
 }
 
-static void member_append(Member **members, int *nmembers, Member *src)
-{
-    Member *m;
-    int n = *nmembers;
-
-    m = arena_alloc((size_t)(n + 1) * sizeof(*m));
-    if (n > 0)
-        memcpy(m, *members, (size_t)n * sizeof(*m));
-    m[n] = *src;
-    *members = m;
-    (*nmembers)++;
-}
-
 Member *struct_fields_to_members(StructField *fields, int *out_n, SourceLoc loc)
 {
-    Member *members = NULL;
+    Member *members;
     int nmembers = 0;
+    size_t nfields = 0;
     StructField *f;
+
+    for (f = fields; f; f = f->next)
+        nfields++;
+    members = nfields ? arena_alloc(nfields * sizeof(*members)) : NULL;
 
     for (f = fields; f; f = f->next) {
         char *name = f->decl ? declarator_name(f->decl) : NULL;
@@ -835,7 +830,7 @@ Member *struct_fields_to_members(StructField *fields, int *out_n, SourceLoc loc)
         m.name = name;
         m.ty = mty;
         m.is_bitfield = f->decl && f->decl->bit_width_expr != NULL;
-        member_append(&members, &nmembers, &m);
+        members[nmembers++] = m;
     }
 
     if (out_n)

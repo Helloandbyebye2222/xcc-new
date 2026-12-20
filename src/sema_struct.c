@@ -12,8 +12,9 @@
 #include <limits.h>
 #include <string.h>
 
-#define MAX_STRUCT_MEMBERS 127
-#define MAX_STRUCT_NESTING 6
+/* C89 5.2.4.1 only guarantees this many members in one struct or union.
+ * Larger ones compile, with a warning for code that must stay portable. */
+#define STRUCT_MEMBERS_PORTABLE 127
 
 typedef struct {
     char *tag;
@@ -181,67 +182,16 @@ static int member_type_ok(Type *ty, SourceLoc loc)
     return 1;
 }
 
-static int struct_nest_depth(Type *ty)
-{
-    int max = 0;
-
-    if (!type_is_record(ty) || !type_struct_is_complete(ty))
-        return 0;
-    ty = type_unqualified(ty);
-
-    for (int i = 0; i < ty->nmembers; i++) {
-        Type *mty = ty->members[i].ty;
-        int d = 0;
-
-        if (type_is_record(mty))
-            d = 1 + struct_nest_depth(mty);
-        else if (type_is_array(mty)) {
-            Type *elem = type_array_elem(mty);
-
-            if (elem && type_is_record(elem))
-                d = 1 + struct_nest_depth(elem);
-        }
-        if (d > max)
-            max = d;
-    }
-    return max;
-}
-
-static int check_struct_translation_limits(Type *ty, SourceLoc loc)
-{
-    if (ty->nmembers > MAX_STRUCT_MEMBERS) {
-        diag_error_at(loc,
-                      "struct exceeds translation limit of %d members",
-                      MAX_STRUCT_MEMBERS);
-        return 0;
-    }
-    if (struct_nest_depth(ty) > MAX_STRUCT_NESTING) {
-        diag_error_at(loc,
-                      "struct nesting exceeds translation limit of %d levels",
-                      MAX_STRUCT_NESTING);
-        return 0;
-    }
-    return 1;
-}
-
-static void member_append(Member **members, int *nmembers, Member *m)
-{
-    Member *arr;
-    int n = *nmembers;
-
-    arr = arena_alloc((size_t)(n + 1) * sizeof(*arr));
-    if (n > 0)
-        memcpy(arr, *members, (size_t)n * sizeof(*arr));
-    arr[n] = *m;
-    *members = arr;
-    (*nmembers)++;
-}
-
 static Member *fields_to_members(StructField *fields, int *out_n, SourceLoc loc)
 {
-    Member *members = NULL;
+    Member *members;
     int nmembers = 0;
+    size_t nfields = 0;
     StructField *f;
+
+    for (f = fields; f; f = f->next)
+        nfields++;
+    members = nfields ? arena_alloc(nfields * sizeof(*members)) : NULL;
 
     for (f = fields; f; f = f->next) {
         char *name = f->decl ? declarator_name(f->decl) : NULL;
@@ -287,7 +237,7 @@ static Member *fields_to_members(StructField *fields, int *out_n, SourceLoc loc)
         m.is_bitfield = f->decl && f->decl->bit_width_expr != NULL;
         m.bit_width = (int)width;
         m.bit_offset = 0;
-        member_append(&members, &nmembers, &m);
+        members[nmembers++] = m;
     }
 
     if (out_n)
@@ -381,8 +331,10 @@ static Type *record_tag_define(char *tag, StructField *fields, int is_union,
     ty->nmembers = nmembers;
     ty->is_complete = 1;
     type_struct_layout(ty);
-    if (!check_struct_translation_limits(ty, loc))
-        ty->is_complete = 0;
+    if (nmembers > STRUCT_MEMBERS_PORTABLE)
+        diag_warn(W_LARGE_STRUCT, loc,
+                  "%s has %d members; the C standard only guarantees %d",
+                  kw, nmembers, STRUCT_MEMBERS_PORTABLE);
     return ty;
 }
 

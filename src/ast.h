@@ -345,6 +345,7 @@ struct StructField {
     Declarator *decl;
     SourceLoc loc;
     StructField *next;
+    StructField *last;      /* valid on a list head: the final field */
 };
 
 /* One enumerator in an enum declaration list (parser → enum_tag_define).
@@ -429,6 +430,7 @@ StructField *struct_field_append(StructField *list, Type *spec, Declarator *decl
                                  SourceLoc loc);
 StructField *struct_field_append_bit(StructField *list, Type *spec, Declarator *decl,
                                      Node *bit_width, SourceLoc loc);
+StructField *struct_field_concat(StructField *list, StructField *tail);
 Enumerator *enumerator_new(char *name, Node *value, SourceLoc loc);
 Enumerator *enumerator_append(Enumerator *list, Enumerator *e);
 Member *struct_fields_to_members(StructField *fields, int *out_n, SourceLoc loc);

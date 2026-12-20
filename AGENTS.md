@@ -47,6 +47,13 @@ strings and register names belong only in `emit_*.c` (see `src/target.h`).
   case has an expected status (`pass` or `fail`) in `run-stress.sh`; a case is
   `fail` while a fixed table still rejects it with a "too many" diagnostic.
   Flip it to `pass` in the commit that removes the limit.
+- `tests/run-layout.sh` generates random structs and unions (scalars, arrays,
+  nested records) and compares every `sizeof` and `offsetof` with gcc's.
+  Bit-fields are off by default because xcc does not pack them like the SysV
+  ABI yet (`struct { int b:3; short s; }` is 8 bytes, gcc gives 4); turn them
+  on with `XCC_LAYOUT_BITFIELDS=0.2`. Not implemented: SysV bit-field layout.
+- Structs and unions have no member or nesting limit. More than 127 members
+  (the C89 minimum guarantee) draws the default-on `large-struct` warning.
 - `XCC_STRESS_SKIP="case ..."` skips stress cases; `make sanitize` skips
   `block_nest` until const-prop's stack use is fixed (see run-stress.sh).
 - `XCC=./other-xcc` makes the test scripts run another compiler binary
