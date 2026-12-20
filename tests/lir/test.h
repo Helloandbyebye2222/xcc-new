@@ -39,6 +39,8 @@ void test_pool_truncate_reuse(void);
 void test_symtab_shadowing(void);
 void test_symtab_nested_scopes(void);
 void test_symtab_many_names(void);
+void test_ivset_random(void);
+void test_ivset_closed_ends(void);
 void test_algebraic_identities(void);
 void test_algebraic_annihilators(void);
 void test_algebraic_safety(void);
